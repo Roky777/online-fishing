@@ -87,7 +87,7 @@ function connect(request) {
     showLobby('Online play needs a match server. Set the server address in index.html.');
     return;
   }
-  const endpoint=matchServer || (location.protocol==='https:'?'wss://':'ws://')+location.host+'/match';
+  const endpoint=onPages ? matchServer : (location.protocol==='https:'?'wss://':'ws://')+location.host+'/match';
   if (!/^wss?:\/\//.test(endpoint) || (location.protocol==='https:' && !endpoint.startsWith('wss://'))) {
     showLobby('Check the match server address. HTTPS pages require a wss:// address.');
     return;
