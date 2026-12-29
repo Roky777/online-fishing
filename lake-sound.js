@@ -1,14 +1,22 @@
 'use strict';
 
-// Short physical cues only. No music bed or repeating melody.
 const lakeSound = (() => {
-  let context, bus, noise;
+  let context, bus, noise, music, track;
   let on=true;
   function wake() {
     const Audio=window.AudioContext||window.webkitAudioContext;
     if (!on || !Audio) return;
     if (!context) {
       context=new Audio();
+      track=new window.Audio('arena.mp3');
+      track.loop=true;
+      music=context.createGain();
+      music.gain.value=.18;
+      context.createMediaElementSource(track).connect(music).connect(context.destination);
+      document.addEventListener('visibilitychange',()=>{
+        if (document.hidden) track.pause();
+        else if (on) track.play().catch(()=>{});
+      });
       bus=context.createGain();
       bus.gain.value=.57;
       bus.connect(context.destination);
@@ -17,11 +25,14 @@ const lakeSound = (() => {
       for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
     }
     if (context.state==='suspended') context.resume().catch(()=>{});
+    if (track.paused && !document.hidden) track.play().catch(()=>{});
   }
   function enable(value) {
     on=value;
+    if (music) music.gain.setTargetAtTime(on ? .18 : 0,context.currentTime,.025);
     if (bus) bus.gain.setTargetAtTime(on ? .57 : 0,context.currentTime,.015);
     if (on) wake();
+    else track?.pause();
   }
   function rustle({from,to,volume,duration,band=.65},when=0) {
     const at=context.currentTime+when;
@@ -56,6 +67,16 @@ const lakeSound = (() => {
   }
   function play(cue,intensity=1) {
     if (!on || context?.state!=='running' || document.hidden) return;
+    if (cue==='boost') {
+      rustle({from:450,to:3600,volume:.23,duration:.22});
+      ping(475,920,.14,.16);
+    }
+    if (cue==='bite'||cue==='round') {
+      const now=context.currentTime;
+      music.gain.cancelScheduledValues(now);
+      music.gain.setTargetAtTime(.075,now,.02);
+      music.gain.setTargetAtTime(.18,now+.42,.25);
+    }
     if (cue==='wash') rustle({from:330,to:210,volume:.065,duration:.58});
     if (cue==='cast') rustle({from:680,to:2450,volume:.26,duration:.21});
     if (cue==='splash' || cue==='escape') {

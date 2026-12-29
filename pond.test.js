@@ -4,6 +4,58 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const pond = require('./pond');
 
+function duel() {
+  const game={players:[{socket:{},wins:0},{socket:{},wins:0}],round:0};
+  pond.startRound(game);
+  game.phase='play';
+  game.fish=[];
+  return game;
+}
+
+test('a boost is valid once, only for the current correct bite and inside the reaction window',()=>{
+  const game=duel();
+  const player=game.players[0];
+  player.cast={seq:7,fish:{letter:'f'},bite:0,length:210,angle:0,down:false};
+  assert.equal(pond.boost(game,0,6),false);
+  game.t=pond.boostWindow+.01;
+  assert.equal(pond.boost(game,0,7),false);
+  game.t=.25;
+  assert.equal(pond.boost(game,0,7),true);
+  assert.equal(pond.boost(game,0,7),false);
+  pond.update(game,1/60);
+  assert(player.cast.length<210-pond.reelSpeed/60);
+});
+
+test('a wrong letter cannot be boosted and briefly locks out the next cast',()=>{
+  const game=duel();
+  const player=game.players[0];
+  player.cast={seq:1,fish:{letter:'i'},bite:0,length:pond.rest+1,angle:0,down:false};
+  game.t=.3;
+  assert.equal(pond.boost(game,0,1),false);
+  pond.update(game,1/60);
+  assert.equal(player.index,0);
+  assert.equal(pond.cast(game,0,2),false);
+  game.t=player.cooldown;
+  assert.equal(pond.cast(game,0,3),true);
+});
+
+test('the clock awards a lead or sends a tie to the next correct catch',()=>{
+  const game=duel();
+  game.t=pond.roundTime;
+  game.players[1].index=1;
+  pond.update(game,1/60);
+  assert.equal(game.winner,1);
+  assert.equal(game.phase,'round');
+  const tied=duel();
+  tied.t=pond.roundTime;
+  pond.update(tied,1/60);
+  assert.equal(tied.overtime,true);
+  tied.players[0].cast={seq:1,fish:{letter:'f'},bite:tied.t-1,length:pond.rest+1,angle:0,down:false};
+  pond.update(tied,1/60);
+  assert.equal(tied.winner,0);
+  assert.equal(tied.phase,'round');
+});
+
 test('the earlier hook takes a contested fish even when both reach it in the same tick',()=>{
   const player=()=>({socket:{},wins:0,index:0});
   const game={players:[player(),player()],round:0};

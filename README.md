@@ -4,6 +4,8 @@ Run `npm install` and `npm start` from this folder. Open **http://localhost:8765
 
 Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Use **Cast**, tap the lake or press Space to cast.
 
+Catch the highlighted letter. Tap **Reel!** within 650 ms of a correct bite for a faster return. A wrong catch delays the next cast by 650 ms. Finish the word first or lead after 45 seconds to win the round. If tied, the next correct catch wins. Win two rounds to take the match. Sound controls the instrumental track and effects. Supported devices also have a separate haptics switch.
+
 Devices on the same Wi-Fi can open **http://HOST-IP:8765** using the host computer’s local network address. Devices on different networks should both open the same public HTTPS link.
 
 The server controls the fish, arrival order, letters and score. A brief disconnect freezes the match and keeps the seat available for 30 seconds. Use the same browser tab to reconnect. Matches and room codes live in server memory and expire when the server stops.
