@@ -20,6 +20,12 @@ test('the earlier hook takes a contested fish even when both reach it in the sam
   assert.equal(game.players[0].cast.fish,null);
   assert.equal(game.players[1].cast.fish.letter,'s');
   assert(game.fish[0].spawnAt>game.t);
+  assert.equal(game.players[0].cast.contested,true);
+  const length=game.players[1].cast.length;
+  pond.update(game,1/60);
+  assert.equal(game.players[1].cast.length,length);
+  for (let i=0;i<8;i++) pond.update(game,1/60);
+  assert(game.players[1].cast.length<length);
 });
 
 test('an absent opponent freezes the pond clock and keeps the hooks in place',()=>{

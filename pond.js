@@ -4,7 +4,12 @@ const tips = [407,873];
 const tipY = 235;
 const rest = 38;
 const dropSpeed = 570;
-const reelSpeed = 720;
+const reelSpeed = 850;
+const bitePause = .115;
+function reelRate(c,time) {
+  if (!c.fish) return reelSpeed;
+  return reelSpeed*Math.min(1,.48+Math.max(0,time-c.bite-bitePause)*1.85);
+}
 const words = ['sun','fin','boat'];
 
 function aim(time,seat,round) {
@@ -29,10 +34,11 @@ function startRound(match) {
   const letters = [...new Set(match.word)];
   const pool = [...letters,...'mpckg'.split('').filter(letter=>!letters.includes(letter)).slice(0,2+match.round),...letters];
   match.fish = pool.map((letter,id)=>{
-    const lane = id%5;
-    const right = (id+match.round)%2===0;
+    const lane = id%6;
+    const depth=347+lane*(47+match.round*3);
+    const right = (id+match.round+Math.floor(id/6))%2===0;
     return {id,letter,lane,direction:right?1:-1,x:235+((id*287+match.round*177)%810),kind:id%3,
-      depth:355+lane*(51+match.round*5),y:355+lane*(51+match.round*5),
+      depth,y:depth,
       speed:133+match.round*26+(id%4)*14,spawnAt:0};
   });
 }
@@ -80,11 +86,24 @@ function update(match,dt) {
     fish.oldX=fish.x;
     fish.oldY=fish.y;
     fish.x+=fish.direction*fish.speed*dt;
-    if (fish.x<124 || fish.x>1156) {
-      fish.x=Math.max(124,Math.min(1156,fish.x));
+    const edge=fish.depth>550 ? 290 : 124;
+    if (fish.x<edge || fish.x>1280-edge) {
+      fish.x=Math.max(edge,Math.min(1280-edge,fish.x));
       fish.direction*=-1;
     }
     fish.y=fish.depth+Math.sin(match.t*2+fish.id*1.7)*10;
+  }
+  // Keep fish in the same lane from covering each other's letters.
+  for (let i=0;i<match.fish.length;i++) {
+    const first=match.fish[i];
+    const second=match.fish[i+6];
+    if (!second || first.spawnAt>match.t || second.spawnAt>match.t) continue;
+    const distance=Math.abs(first.x-second.x);
+    if (distance>=105) continue;
+    const left=first.x<second.x ? first : second;
+    const right=left===first ? second : first;
+    left.direction=-1;
+    right.direction=1;
   }
   const hits=[];
   const arrivals=[];
@@ -93,7 +112,9 @@ function update(match,dt) {
     if (!c) return;
     const oldLength=c.length;
     const prev=hook(seat,c.angle,oldLength);
-    c.length=Math.max(rest,oldLength+dt*(c.down?dropSpeed:-reelSpeed));
+    if (c.fish && match.t-c.bite<bitePause) return;
+    const speed=c.down ? dropSpeed : -reelRate(c,match.t);
+    c.length=Math.max(rest,oldLength+dt*speed);
     const next=hook(seat,c.angle,c.length);
     if (next.y>=647) c.down=false;
     if (!c.fish) {
@@ -103,17 +124,23 @@ function update(match,dt) {
         if (at!==Infinity) hits.push({at,seat,c,fish,length:oldLength+(c.length-oldLength)*at});
       }
     }
-    if (!c.down && c.length===rest) arrivals.push({p,seat,c,at:(oldLength-rest)/reelSpeed});
+    if (!c.down && c.length===rest) arrivals.push({p,seat,c,at:(oldLength-rest)/-speed});
   });
   hits.sort((a,b)=>a.at-b.at || a.c.at-b.c.at || (a.seat-b.seat)*(match.round%2? -1:1));
   for (const {c,fish,length} of hits) {
-    if (c.fish || fish.spawnAt>match.t) continue;
+    if (c.fish) continue;
+    if (fish.spawnAt>match.t) {
+      if (fish.claimedAt===match.t) c.contested=true;
+      continue;
+    }
     c.fish={id:fish.id,letter:fish.letter,kind:fish.kind};
     c.bite=match.t;
     c.length=length;
     c.down=false;
-    fish.spawnAt=match.t+.85;
-    fish.x=fish.direction>0 ? 124 : 1156;
+    fish.claimedAt=match.t;
+    fish.spawnAt=match.t+.45;
+    const edge=fish.depth>550 ? 290 : 124;
+    fish.x=fish.direction>0 ? edge : 1280-edge;
   }
   arrivals.sort((a,b)=>a.at-b.at);
   for (const {p,seat,c} of arrivals) {
@@ -133,5 +160,5 @@ function update(match,dt) {
   }
 }
 
-const pond = {tips,tipY,rest,dropSpeed,reelSpeed,aim,hook,startRound,cast,update};
+const pond = {tips,tipY,rest,dropSpeed,reelSpeed,reelRate,bitePause,aim,hook,startRound,cast,update};
 if (typeof module!=='undefined') module.exports=pond;

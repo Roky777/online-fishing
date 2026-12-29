@@ -12,11 +12,11 @@ const error=document.querySelector('#error');
 const code=document.querySelector('#code');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sea=new Image();
-sea.src='fishing-sea.webp';
 const parts=new Image();
-parts.src='fishing-parts.webp';
 const pilots=new Image();
-pilots.src='pilots.webp';
+const artwork=[[sea,'fishing-sea.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots.webp']];
+const retry=document.querySelector('#retry');
+let assetsReady=false;
 
 const savedKey='sparky.fishing.battle.seat';
 let socket,seat,room,token,state,pending,intent,retryTimer,quickMatch,leaveId=0,sequence=0;
@@ -27,10 +27,17 @@ const lineColors=['#1f64b2','#a62d64'];
 const initials=['Blue','Pink'];
 const boats=[289,991];
 const hulls=[];
+const sunlight=ctx.createRadialGradient(640,174,30,640,174,150);
+sunlight.addColorStop(0,'#fffad6');
+sunlight.addColorStop(.38,'#fff2a6');
+sunlight.addColorStop(1,'#ffec8500');
+const shafts=ctx.createLinearGradient(0,285,0,575);
+shafts.addColorStop(0,'#fffbcc38');
+shafts.addColorStop(1,'#edffde00');
 const waterGrade=ctx.createLinearGradient(0,300,0,720);
 waterGrade.addColorStop(0,'#dcfff724');
 waterGrade.addColorStop(.42,'#14639c07');
-waterGrade.addColorStop(1,'#143e751c');
+waterGrade.addColorStop(1,'#143e754a');
 const invite=new URLSearchParams(location.search).get('room');
 const matchServer=document.querySelector('meta[name="match-server"]').content.trim();
 const onPages=location.hostname.endsWith('.github.io');
@@ -93,6 +100,7 @@ function connect(request) {
     return;
   }
   const id=++leaveId;
+  let deadline=request.deadline ?? Date.now()+(token?30000:75000);
   intent=request;
   connecting=true;
   const peer=new WebSocket(endpoint);
@@ -111,6 +119,7 @@ function connect(request) {
       connecting=false;
     }
     if (data.type==='seat') {
+      deadline=null;
       ({seat,room,token}=data);
       quickMatch=data.quick;
       queued=connecting=false;
@@ -136,10 +145,13 @@ function connect(request) {
   peer.onclose=()=>{
     if (id!==leaveId) return;
     pending=null;
-    if (!token) return leave('Could not connect. Check that the game server is running.');
+    deadline ??= Date.now()+30000;
+    if (Date.now()>=deadline || (!token && (!onPages || queued))) {
+      return leave('Connection lost. Tap Play Online to try again.');
+    }
     connecting=true;
     drawUi();
-    retryTimer=setTimeout(()=>connect(intent),1200);
+    retryTimer=setTimeout(()=>connect({...intent,deadline}),token?1200:4500);
   };
 }
 
@@ -195,7 +207,8 @@ function drawUi() {
     }).join('<span class="round">Round '+(state.round+1)+'</span>');
   }
   message.hidden=(!connecting&&!queued&&!room)||state?.phase==='play'&&!pause&&!connecting;
-  if (connecting) return panel(token?'Reconnecting…':'Connecting…',token?'Your seat is held for 30 seconds.':'Looking for the lake server.');
+  message.classList.toggle('result',!connecting && ['round','finished'].includes(state?.phase));
+  if (connecting) return panel(token?'Reconnecting…':'Connecting…',token?'Your seat is held for 30 seconds.':'The lake may take a minute to wake up.');
   if (queued) return panel('Finding an opponent…','The match starts automatically when the next player joins.', 'leave','Cancel');
   if (!state) return;
   if (pause && !state.forfeit) return panel('Opponent reconnecting','The fish will wait. Their seat is held for up to 30 seconds.');
@@ -277,6 +290,14 @@ function paintSea(t) {
   ctx.fillRect(0,0,1280,720);
   if (sea.naturalWidth) {
     ctx.drawImage(sea,0,0,1280,720);
+    const drift=reduced?0:Math.sin(t*.31)*18;
+    ctx.drawImage(sea,0,0,sea.naturalWidth,sea.naturalHeight*.24,-25+drift,0,1330,173);
+    ctx.fillStyle=sunlight;
+    ctx.fillRect(484,74,312,182);
+    ellipse(640,174,55,55,'#fff7c9');
+    for (let i=0;i<8;i++) {
+      ellipse(640+Math.sin(t*2+i)*9,261+i*5,44-i*3,1.8,'#fff5ac88');
+    }
     if (!reduced) for (const x of [0,1030]) {
       const scale=sea.naturalWidth/1280;
       const vertical=sea.naturalHeight/720;
@@ -290,6 +311,17 @@ function paintSea(t) {
   ctx.fillStyle=waterGrade;
   ctx.fillRect(0,294,1280,426);
   if (reduced) return;
+  ctx.fillStyle=shafts;
+  for (let i=0;i<5;i++) {
+    const x=190+i*222+Math.sin(t*.53+i)*34;
+    const lean=90+Math.sin(t*.36+i)*38;
+    ctx.beginPath();
+    ctx.moveTo(x,282);
+    ctx.lineTo(x+37,282);
+    ctx.lineTo(x-lean+78,575);
+    ctx.lineTo(x-lean,575);
+    ctx.fill();
+  }
   ctx.save();
   ctx.lineCap='round';
   for(let i=0;i<17;i++) {
@@ -325,26 +357,46 @@ function getHull(index) {
   const paint=sprite.getContext('2d');
   paint.filter=index?'hue-rotate(303deg) saturate(1.18)':'hue-rotate(170deg)';
   paint.drawImage(parts,0,0,1536,400,0,0,456,120);
+  paint.filter='none';
+  if (index) {
+    // A high stern and scalloped gold rail distinguish the pink boat.
+    const stern=new Path2D('M12 22 Q44 75 147 79 L151 100 Q35 97 12 22');
+    paint.fillStyle='#ad3157';
+    paint.fill(stern);
+    paint.strokeStyle='#ffdc84';
+    paint.lineWidth=5;
+    paint.stroke(new Path2D('M12 22 Q44 75 147 79 Q181 97 222 79 Q263 97 304 79'));
+  } else {
+    paint.fillStyle='#f6e7b5';
+    for (const x of [107,162,217]) {
+      paint.beginPath();
+      paint.arc(x,77,9,0,Math.PI*2);
+      paint.fill();
+    }
+  }
   hulls[index]=sprite;
   return sprite;
 }
 
-function paintWake(hull,x,bob,t,hullColor,tug) {
+function paintWake(hull,x,bob,t,hullColor,tug,impact,index) {
   ctx.save();
   ctx.globalAlpha=.15;
   ctx.beginPath();
   ctx.rect(x-154,285,308,27);
   ctx.clip();
-  ctx.translate(x+Math.sin(t*3)*3,299+bob);
-  ctx.scale(1,-.42);
-  ctx.drawImage(hull,-152,-38,304,79);
+  ctx.translate(x,299+bob);
+  ctx.scale(index?-1:1,-.42);
+  for (let row=0;row<120;row+=12) {
+    const shift=Math.sin(t*3+row*.13)*(3+impact*14);
+    ctx.drawImage(hull,0,row,456,12,-152+shift,row*.66-38,304,8);
+  }
   ctx.restore();
   ctx.save();
   ctx.strokeStyle=hullColor;
   ctx.lineWidth=2;
   ctx.globalAlpha=.28;
   for (let i=0;i<3;i++) {
-    const width=64+i*30+Math.sin(t*2.6+i)*11+Math.abs(tug)*17;
+    const width=64+i*30+Math.sin(t*2.6+i)*11+Math.abs(tug)*17+impact*18;
     ctx.beginPath();
     ctx.ellipse(x,282+i*5,width,3+i*2,0,Math.PI*.07,Math.PI*.93);
     ctx.stroke();
@@ -369,8 +421,9 @@ function syncCatchSound(clock) {
       heardBite=cast.bite;
       lakeSound.play('bite');
     }
-    if (!cast.down && state.phase==='play' && clock>=reelBeat) {
-      reelBeat=clock+.093;
+    if (!cast.down && state.phase==='play' && clock>=reelBeat &&
+        (!cast.fish || clock-cast.bite>=pond.bitePause)) {
+      reelBeat=clock+62/pond.reelRate(cast,clock);
       lakeSound.play('reel',cast.fish?1:.59);
     }
   } else reelBeat=0;
@@ -395,6 +448,15 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
     ctx.drawImage(parts,sx,400,131,320,-41,-47.5,37,95);
     ctx.restore();
     ctx.drawImage(parts,sx+131,400,381,320,-35.5,-47.5,108,95);
+    ctx.save();
+    ctx.translate(15,23);
+    ctx.rotate(beat*.32);
+    ctx.beginPath();
+    ctx.ellipse(0,5,13,8,-.65,0,Math.PI*2);
+    ctx.clip();
+    ctx.drawImage(parts,sx+296,620,95,82,-13,-6,27,24);
+    ctx.restore();
+    if (!reduced && Math.sin(t*1.7+fish.id)>.994) ellipse(46,-2,8,2.4,'#432343');
   } else ellipse(0,0,56,34,'#ffc85c');
   if (label) {
     ctx.scale(face,1);
@@ -433,19 +495,30 @@ function paintBoat(index,t,clock) {
   const tug=cast?.bite && !reduced?Math.sin((clock-cast.bite)*24)*Math.exp(-5*(clock-cast.bite)):0;
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
   const angle=cast?.angle ?? local?.angle ?? pond.aim(clock,index,state?.round||0);
-  const projected=cast ? cast.length+Math.max(0,clock-state.t)*(cast.down?pond.dropSpeed:-pond.reelSpeed) : null;
-  const length=projected===null ? (local?pond.rest+Math.max(0,elapsed)*pond.dropSpeed:pond.rest) :
+  const pausedBite=cast?.fish && clock-cast.bite<pond.bitePause;
+  const projected=cast ? cast.length+Math.max(0,clock-state.t)*(cast.down?pond.dropSpeed:pausedBite?0:-pond.reelRate(cast,clock)) : null;
+  const length=projected===null ? (local?pond.rest+Math.min(.55,Math.max(0,elapsed))*pond.dropSpeed:pond.rest) :
     Math.max(pond.rest,projected);
   const active=!!(state?.word && state.phase!=='finished');
   const endpoint=pond.hook(index,angle,length);
   ellipse(x,284,130,9,'#046d9438');
   const hull=getHull(index);
-  if (hull && !reduced) paintWake(hull,x,bob,t,'#d9fff2',tug);
+  const impact=cast||local?Math.max(0,1-Math.abs(elapsed-.08)*3):0;
+  if (hull && !reduced) paintWake(hull,x,bob,t,'#d9fff2',tug,impact,index);
+  if (!reduced && (cast?.down||local)) {
+    const trail=pond.hook(index,angle,Math.max(pond.rest,length-58));
+    ctx.strokeStyle='#fcffdc88';
+    ctx.lineWidth=7;
+    ctx.beginPath();
+    ctx.moveTo(trail.x,trail.y);
+    ctx.lineTo(endpoint.x,endpoint.y);
+    ctx.stroke();
+  }
   ctx.strokeStyle=lineColors[index];
   ctx.lineWidth=3;
   ctx.beginPath();
   ctx.moveTo(tip,pond.tipY+bob-14*flick);
-  ctx.lineTo(endpoint.x,endpoint.y);
+  ctx.quadraticCurveTo((tip+endpoint.x)/2+direction*flick*35,(pond.tipY+endpoint.y)/2,endpoint.x,endpoint.y);
   ctx.stroke();
   ctx.strokeStyle='#17374b';
   ctx.lineWidth=4.5;
@@ -456,10 +529,17 @@ function paintBoat(index,t,clock) {
   if (cast?.fish) {
     ctx.save();
     ctx.translate(endpoint.x,endpoint.y+13);
-    if (!reduced) ctx.rotate(Math.sin(t*22)*.13);
+    if (!reduced && !pausedBite) ctx.rotate(Math.sin(t*22)*.13);
     fishSprite({...cast.fish,direction},0,0,t*2,.74);
     ctx.restore();
     ripple(endpoint.x,endpoint.y,clock-cast.bite,'#f5ffdf');
+    if (clock-cast.bite<.45) {
+      ctx.strokeStyle=lineColors[index];
+      ctx.lineWidth=4;
+      ctx.beginPath();
+      ctx.arc(endpoint.x,endpoint.y+13,59,0,Math.PI*2);
+      ctx.stroke();
+    }
   }
   if (cast||local) {
     const splashAt=.065;
@@ -482,7 +562,7 @@ function paintBoat(index,t,clock) {
   }
   const rod=new Path2D();
   rod.moveTo(10,-38);
-  rod.quadraticCurveTo(63,-98+tug*18,118,pond.tipY-270-14*flick);
+  rod.quadraticCurveTo(63,-98+tug*18+(cast?.fish?24:0),118,pond.tipY-270-14*flick);
   ctx.lineCap='round';
   for(const [stroke,color] of [[8,'#422c30'],[5,index?'#e095b5':'#dfa059'],[1.5,'#ffe8a4']]) {
     ctx.lineWidth=stroke;
@@ -490,9 +570,20 @@ function paintBoat(index,t,clock) {
     ctx.stroke(rod);
   }
   ellipse(26,-42,9,9,lineColors[index]);
+  const reel=reduced ? 0 : length/9;
+  for (let i=0;i<3;i++) {
+    const a=reel+i*Math.PI*2/3;
+    ellipse(26+6*Math.cos(a),-42+6*Math.sin(a),1.8,1.8,'#fff4c7');
+  }
   ellipse(26,-42,3,3,'#ffe4ac');
   if (hull) ctx.drawImage(hull,-152,-41,304,79);
   ctx.restore();
+  if (cast?.contested && clock-cast.at<1.5) {
+    ctx.font='bold 24px Trebuchet MS, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillStyle=lineColors[1-index];
+    ctx.fillText(initials[1-index]+' got it!',x,316);
+  }
   if (p?.event) {
     const event=p.event;
     const age=clock-event.at+(['round','finished'].includes(state.phase)?winAge:0);
@@ -524,6 +615,10 @@ function paintBoat(index,t,clock) {
 
 function frame(now) {
   if (pending && now-pending.sent>800) { pending=null; drawUi(); }
+  if (!assetsReady) {
+    requestAnimationFrame(frame);
+    return;
+  }
   const time=now/1000;
   const clock=visualTime();
   syncCatchSound(clock);
@@ -532,21 +627,46 @@ function frame(now) {
   for (const fish of state?.fish||[]) {
     live.add(fish.id);
     const last=displayedFish.get(fish.id);
-    const x=last ? last.x+(fish.x-last.x)*.28 : fish.x;
-    const y=last ? last.y+(fish.y-last.y)*.28 : fish.y;
-    displayedFish.set(fish.id,{x,y});
-    fishSprite(fish,x,y,time);
+    const next=fish.x+fish.direction*fish.speed*(clock-state.t);
+    const x=last ? last.x+(next-last.x)*.46 : fish.x;
+    const y=last ? last.y+(fish.y-last.y)*.34 : fish.y;
+    const turn=last && last.direction!==fish.direction ? time : last?.turn ?? -1;
+    displayedFish.set(fish.id,{x,y,direction:fish.direction,turn});
+    if (!reduced && time-turn<.16) ellipse(x-fish.direction*46,y,19,4,'#dbfffa80');
+    const turnScale=reduced ? 1 : 1-.22*Math.max(0,1-(time-turn)/.16);
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(turnScale,1);
+    fishSprite(fish,0,0,time);
+    ctx.restore();
   }
   for (const id of displayedFish.keys()) if (!live.has(id)) displayedFish.delete(id);
   for(const index of [0,1]) paintBoat(index,time,clock);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
-for (const button of lobby.querySelectorAll('button')) button.disabled=false;
-try {
-  const saved=JSON.parse(sessionStorage.getItem(savedKey)||'null');
-  if (saved?.room && saved?.token && (!invite || invite===saved.room)) {
-    ({room,token}=saved);
-    connect({type:'hello',room});
+async function loadLake() {
+  retry.hidden=true;
+  error.textContent='Loading the lake…';
+  const results=await Promise.allSettled(artwork.map(async ([image,url])=>{
+    if (!image.naturalWidth) image.src=url;
+    await image.decode();
+  }));
+  if (results.some(result=>result.status==='rejected')) {
+    error.textContent='Some artwork could not load. Check your connection and retry.';
+    retry.hidden=false;
+    return;
   }
-} catch {}
+  assetsReady=true;
+  error.textContent='';
+  for (const button of lobby.querySelectorAll('button')) button.disabled=false;
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(savedKey)||'null');
+    if (saved?.room && saved?.token && (!invite || invite===saved.room)) {
+      ({room,token}=saved);
+      connect({type:'hello',room});
+    }
+  } catch {}
+}
+retry.onclick=loadLake;
+loadLake();
+requestAnimationFrame(frame);
