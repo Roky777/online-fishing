@@ -1,0 +1,11 @@
+{
+  "name": "sparky-fishing-battle",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test pond.test.js"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

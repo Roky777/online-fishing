@@ -1,0 +1,82 @@
+'use strict';
+
+// Short physical cues only. No music bed or repeating melody.
+const lakeSound = (() => {
+  let context, bus, noise;
+  let on=true;
+  function wake() {
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if (!on || !Audio) return;
+    if (!context) {
+      context=new Audio();
+      bus=context.createGain();
+      bus.gain.value=.57;
+      bus.connect(context.destination);
+      noise=context.createBuffer(1,context.sampleRate,context.sampleRate);
+      const samples=noise.getChannelData(0);
+      for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+    }
+    if (context.state==='suspended') context.resume().catch(()=>{});
+  }
+  function enable(value) {
+    on=value;
+    if (bus) bus.gain.setTargetAtTime(on ? .57 : 0,context.currentTime,.015);
+    if (on) wake();
+  }
+  function rustle({from,to,volume,duration,band=.65},when=0) {
+    const at=context.currentTime+when;
+    const sample=context.createBufferSource();
+    sample.buffer=noise;
+    const filter=context.createBiquadFilter();
+    filter.type='bandpass';
+    filter.Q.value=band;
+    filter.frequency.setValueAtTime(from,at);
+    filter.frequency.exponentialRampToValueAtTime(to,at+duration);
+    const env=context.createGain();
+    env.gain.setValueAtTime(.0001,at);
+    env.gain.exponentialRampToValueAtTime(volume,at+Math.min(.038,duration*.23));
+    env.gain.exponentialRampToValueAtTime(.0001,at+duration);
+    sample.connect(filter).connect(env).connect(bus);
+    sample.start(at,Math.random()*.35);
+    sample.stop(at+duration);
+  }
+  function ping(from,to,volume,duration,when=0) {
+    const at=context.currentTime+when;
+    const oscillator=context.createOscillator();
+    const env=context.createGain();
+    oscillator.type='sine';
+    oscillator.frequency.setValueAtTime(from,at);
+    oscillator.frequency.exponentialRampToValueAtTime(to,at+duration*.87);
+    env.gain.setValueAtTime(.0001,at);
+    env.gain.exponentialRampToValueAtTime(volume,at+.009);
+    env.gain.exponentialRampToValueAtTime(.0001,at+duration);
+    oscillator.connect(env).connect(bus);
+    oscillator.start(at);
+    oscillator.stop(at+duration);
+  }
+  function play(cue,intensity=1) {
+    if (!on || context?.state!=='running' || document.hidden) return;
+    if (cue==='wash') rustle({from:330,to:210,volume:.065,duration:.58});
+    if (cue==='cast') rustle({from:680,to:2450,volume:.26,duration:.21});
+    if (cue==='splash' || cue==='escape') {
+      rustle({from:1350,to:320,volume:(cue==='escape' ? .38 : .31)*intensity,duration:.32,band:.84});
+      ping(260,107,.16*intensity,.14);
+      ping(460,680,.075*intensity,.1,.093);
+    }
+    if (cue==='reel') rustle({from:2050,to:1250,volume:.105*intensity,duration:.033,band:1.4});
+    if (cue==='bite') {
+      rustle({from:800,to:420,volume:.25,duration:.123});
+      ping(205,310,.12,.12);
+    }
+    if (cue==='catch') {
+      ping(640,605,.20,.24);
+      ping(1020,945,.095,.18,.034);
+    }
+    if (cue==='round') {
+      ping(520,511,.15,.30);
+      ping(770,762,.13,.29,.083);
+      ping(1040,1025,.12,.31,.16);
+    }
+  }
+  return {wake,enable,play};
+})();

@@ -1,0 +1,102 @@
+:root {
+  color-scheme:light;
+  font-family: "Trebuchet MS", system-ui, sans-serif;
+  color:#193c50;
+  background:#0997af;
+}
+* { box-sizing:border-box; }
+body { margin:0; overflow:hidden; }
+button,input { font:inherit; }
+button {
+  touch-action:manipulation;
+  cursor:pointer;
+  min-height:44px;
+  padding:.48em 1em;
+  border:2px solid #fff8df;
+  border-radius:1.4em;
+  color:#fff;
+  background:#265c71;
+  font-weight:800;
+  box-shadow:0 3px #174653a8;
+}
+button:disabled { opacity:.63; cursor:default; }
+button:focus-visible,input:focus-visible { outline:3px solid #8b3d84; outline-offset:3px; }
+button:active:not(:disabled) { transform:translateY(2px); box-shadow:none; }
+button.primary { background:#ffcd65; color:#253749; box-shadow:0 3px #ae6638; }
+[hidden] { display:none!important; }
+#lake { position:relative; width:100vw; height:100dvh; isolation:isolate; overflow:hidden; touch-action:manipulation; }
+canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+header {
+  display:flex; justify-content:space-between; gap:.5rem;
+  position:absolute; inset:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) auto max(10px,env(safe-area-inset-left));
+  z-index:3;
+}
+#sound { margin-left:auto; font-size:clamp(11px,2.7dvh,15px); }
+#sound[aria-pressed="false"] { background:#466372; }
+.panel {
+  position:absolute; z-index:2; left:50%; top:52%; transform:translate(-50%,-50%);
+  width:min(92vw,440px); max-height:95dvh; overflow:auto;
+  text-align:center; padding:clamp(10px,2.2vh,24px) clamp(13px,3vw,28px);
+  background:linear-gradient(#fff9e7,#ffefc9);
+  border:2px solid #fffef1; border-radius:20px;
+  box-shadow:0 6px #2a5f7899,0 12px 40px #19526951;
+}
+h1,h2 { margin:.08em 0 .14em; line-height:1.03; }
+h1 { color:#194e63; font-size:clamp(25px,6.5dvh,52px); }
+h2 { font-size:clamp(22px,5.5dvh,42px); }
+p { margin:.5em 0; }
+#error:empty { display:none; }
+#error { color:#922943; font-size:.9rem; }
+.actions,form { display:flex; justify-content:center; gap:8px; margin-top:10px; }
+input {
+  width:9em; min-width:0; border:2px solid #75a8a9; border-radius:12px;
+  padding:.4em .6em; text-align:center; text-transform:uppercase; color:#193c50; background:#fffdf3;
+}
+.room-code { display:block; font-size:clamp(26px,7dvh,52px); letter-spacing:.12em; }
+.new-opponent { display:block; margin:.6em auto 0; }
+#scoreboard {
+  display:grid; grid-template-columns:1fr auto 1fr; gap:1.3vw;
+  position:absolute; inset:max(8px,env(safe-area-inset-top)) clamp(70px,17vw,175px) auto;
+}
+.score {
+  display:grid; justify-items:center; align-content:start; gap:.3em;
+  padding:.33em .55em; background:#fff6dcf0; border:2px solid #fff8e1;
+  border-radius:14px; box-shadow:0 3px #235c7b56;
+}
+.score.blue { border-bottom:4px solid #247fd2; }
+.score.rose { border-bottom:4px solid #d6477e; }
+.score .name { font-weight:800; font-size:clamp(10px,2.7dvh,16px); }
+.round { align-self:center; font-weight:800; color:#193c50; font-size:clamp(10px,2.8dvh,17px); }
+.letters { display:flex; gap:3px; }
+.letters b {
+  display:grid; place-items:center; width:clamp(17px,5.8dvh,35px); aspect-ratio:1;
+  font-size:clamp(12px,4dvh,25px);
+  background:#fffdf4; border:1px solid #c5bba0; border-radius:6px; color:#446877;
+}
+.letters .pending { border-color:#cc8d3a; background:#ffda75; color:#2c4652; }
+.letters .caught { border-color:#509c79; background:#a9e6b3; color:#1c5451; }
+.letters .land { animation:letter .32s ease-out; }
+@keyframes letter { 0% { transform:scale(.84); } 52% { transform:scale(1.27); } }
+#cast {
+  position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(11px,env(safe-area-inset-bottom));
+  font-size:clamp(17px,5dvh,30px); min-width:105px; min-height:48px; z-index:2;
+}
+kbd { font:inherit; font-size:.63em; opacity:.75; }
+.rotate { display:none; }
+@media (max-width:640px) {
+  kbd { display:none; }
+  #scoreboard { inset-inline:98px 96px; }
+  .round { display:none; }
+  #scoreboard { grid-template-columns:1fr 1fr; }
+  #leave { padding-inline:.7em; font-size:14px; }
+  #cast { min-width:82px; min-height:44px; }
+}
+@media (orientation:portrait) {
+  .rotate {
+    position:absolute; inset:auto 0 0; display:block; text-align:center; font-weight:700;
+    margin:0; padding:.55em; background:#fff6dfed; z-index:4;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .letters .land { animation:none; }
+}

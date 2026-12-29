@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#129eb1">
+  <meta name="match-server" content="">
+  <title>Sparky’s Fishing Battle</title>
+  <link rel="stylesheet" href="battle.css">
+</head>
+<body>
+  <main id="lake" aria-label="Sparky’s Fishing Battle">
+    <canvas width="1280" height="720" id="view" aria-hidden="true"></canvas>
+    <header>
+      <button id="leave" hidden>Leave</button>
+      <button id="sound" aria-label="Sound effects" aria-pressed="true">Sound on</button>
+    </header>
+    <section id="scoreboard" aria-label="Match score" hidden></section>
+    <section id="lobby" class="panel" aria-labelledby="title">
+      <h1 id="title">Fishing Battle</h1>
+      <p>Two boats. One word. First to two wins!</p>
+      <div class="actions">
+        <button id="quick" class="primary" disabled>Play Online</button>
+        <button id="create" disabled>Create Room</button>
+      </div>
+      <form id="join">
+        <input id="code" aria-label="Room code" placeholder="Room code" maxlength="6" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button disabled>Join Friend</button>
+      </form>
+      <p id="error" role="status"></p>
+    </section>
+    <section id="message" class="panel" aria-live="polite" hidden></section>
+    <p class="rotate">Rotate your screen to play.</p>
+    <button id="cast" class="primary" hidden>Cast <kbd>Space</kbd></button>
+  </main>
+  <script src="pond.js" defer></script>
+  <script src="lake-sound.js" defer></script>
+  <script src="battle.js" defer></script>
+</body>
+</html>

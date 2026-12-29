@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: sparky-online-fishing
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: PAGES_ORIGIN
+        value: https://roky777.github.io
