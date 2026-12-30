@@ -15,7 +15,8 @@ const files = new Map([
   ['/throw.webp','throw.webp'],
   ['/reef.webp','reef.webp'],['/isles.webp','isles.webp'],
   ['/creatures.webp','creatures.webp'],['/sunfish.webp','sunfish.webp'],
-  ['/arena.mp3','arena.mp3'],['/water.js','water.js'],['/lake-effects.js','lake-effects.js']
+  ['/arena.mp3','arena.mp3'],['/water.js','water.js'],['/lake-effects.js','lake-effects.js'],
+  ['/Last_Stand_at_Sunset.mp3','Last_Stand_at_Sunset.mp3']
 ]);
 for (const name of ['deck-card','deck-card-compact','score-blue','score-rose','button-gold','button-gold-wide',
     'button-blue','button-blue-small','button-teal','input-ivory']) {
