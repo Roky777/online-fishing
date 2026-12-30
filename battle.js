@@ -784,35 +784,42 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
   ctx.save();
   ctx.translate(x,y);
   const face=fish.direction||1;
-  const beat=reduced?0:Math.sin(t*(fish.speed ? fish.speed*.065 : 10)+fish.id*2);
+  const kind=Math.min(2,fish.kind);
+  const cycle=t*(5.8+(fish.speed||130)*.013)+fish.id*1.6;
+  // A quick kick and a slower glide keep the body from vibrating with the tail.
+  const beat=reduced?0:Math.sin(cycle);
+  const glide=reduced?0:Math.cos(cycle)*.035;
   ctx.scale(face*size,size);
+  ctx.scale(1+glide,1-glide*.8);
   if (reef.naturalWidth) {
-    const sx=fish.kind*384;
-    const hero=fish.kind===0 && label;
+    const sx=kind*384;
+    const hero=kind===0 && label;
     ctx.save();
-    ctx.translate(-36,10);
-    ctx.rotate(beat*.31);
-    ctx.scale(1-.19*Math.cos(t*8+fish.id),1);
-    // Leave out the previous row's lower edge when rotating the tail.
-    ctx.drawImage(reef,sx,448,384,320,-46,-22,61,54);
+    ctx.translate(-34-kind*5,13);
+    ctx.rotate(beat*.33);
+    ctx.scale(1-.16*Math.abs(beat),1);
+    ctx.drawImage(reef,sx,482,384,286,-47+kind*3,-25,59,53);
     ctx.restore();
-    ctx.drawImage(reef,sx,0,384,384,-55,-63,110,100);
+    // The artwork crosses the nominal first row. Include the complete belly and shadow.
+    ctx.drawImage(reef,sx,82,384,340,-55,-49,110,97);
     ctx.save();
-    ctx.translate(18,19);
-    ctx.rotate(beat*.39);
-    ctx.drawImage(reef,sx,768,384,384,-24,-10,31,32);
+    ctx.translate(14,23);
+    ctx.rotate(beat*.28-.12);
+    ctx.drawImage(reef,sx+102-kind*21,888,211,179,-26,-5,29,26);
     ctx.restore();
-    if (!reduced && Math.sin(t*1.8+fish.id)>.994) {
-      const eyes=hero?[21,41]:[13,34];
-      for(const eye of eyes) {
-        ellipse(eye,1,5.1,5.1,['#ff6600','#19a8fb','#5fe2a1'][fish.kind]);
-        ellipse(eye,2,4,1.1,'#243447');
-      }
+    if (!reduced && (t+fish.id*.67)%3.2<.095) {
+      const eyes=[[265,333],[237,311],[220,293]][kind];
+      eyes.forEach((sourceX,i)=>{
+        const ex=-55+sourceX*110/384;
+        const ey=i===0?-.8:-2.5;
+        ellipse(ex,ey,4.9,4.9,['#ff6905','#17a9f9','#5ee1a2'][kind]);
+        ellipse(ex,ey,3.3,1,'#243447');
+      });
     }
     if (hero && !reduced) {
-      const sparkle=Math.max(0,Math.sin(t*3.2))**4;
-      ellipse(18,-33,2*sparkle,7*sparkle,'#fff9ae');
-      ellipse(18,-33,7*sparkle,2*sparkle,'#fff9ae');
+      const sparkle=Math.max(0,Math.sin(t*2.7))**6;
+      ellipse(13,-42,2*sparkle,8*sparkle,'#fff9ae');
+      ellipse(13,-42,8*sparkle,2*sparkle,'#fff9ae');
     }
   } else ellipse(0,0,56,34,'#ffc85c');
   if (label) {
@@ -821,7 +828,7 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
     ctx.textBaseline='middle';
     ctx.font='bold 40px Trebuchet MS, sans-serif';
     ctx.fillStyle='#193658';
-    ctx.fillText(fish.letter.toUpperCase(),-face*12,11);
+    ctx.fillText(fish.letter.toUpperCase(),-face*11,8);
   }
   ctx.restore();
 }
@@ -1115,15 +1122,63 @@ function paintBoat(index,t,clock) {
   }
 }
 
-function paintHazards(time) {
+function swimPose(animal,time,clock) {
+  const previous=displayedFish.get(animal.id);
+  const step=previous?Math.min(.07,Math.max(0,time-previous.time)):0;
+  const blend=1-Math.exp(-step*26);
+  const moving=!connecting && state.players.every(player=>player.online) &&
+    (state.phase==='play' || state.phase==='countdown' && animal.kind!==0);
+  const lead=moving?Math.min(.08,Math.max(0,(performance.now()-receivedAt)/1000)):0;
+  const ahead=animal.x+animal.direction*animal.speed*lead;
+  const x=previous?previous.x+(ahead-previous.x)*blend:animal.x;
+  const y=previous?previous.y+(animal.y-previous.y)*blend:animal.y;
+  const turned=previous && previous.direction!==animal.direction;
+  const turn=turned?time:previous?.turn??-1;
+  const age=time-turn;
+  const facing=age<.08?-animal.direction:animal.direction;
+  const width=reduced?1:.24+.76*Math.min(1,Math.abs(age-.08)/.11);
+  const tilt=reduced?0:Math.max(-.2,Math.min(.2,(y-(previous?.y??y))*.045));
+  displayedFish.set(animal.id,{x,y,direction:animal.direction,turn,time});
+  return {x,y,age,width,tilt,direction:reduced?animal.direction:facing,
+    dash:animal.dash===undefined?0:Math.max(0,1-(clock-animal.dash)/.45)};
+}
+
+function fishWake(animal,pose,time,size) {
+  if (reduced) return;
+  const side=-animal.direction;
+  const burst=Math.max(0,1-pose.age/.24)+pose.dash;
+  ctx.save();
+  ctx.translate(pose.x,pose.y);
+  for(let i=0;i<6;i++) {
+    const u=(time*(.8+animal.speed*.003)+i*.17+animal.id*.19)%1;
+    const x=side*size*(53+u*(35+burst*44));
+    const y=size*(15+Math.sin(i*3+u*4)*12-u*30);
+    const r=(1-u)*size*(2+i%3);
+    ellipse(x,y,r,r,'#ccfaff8c');
+  }
+  if (burst>0) {
+    ctx.beginPath();
+    ctx.ellipse(side*size*64,12,size*(29-burst*9),size*11,0,-1.24,1.3);
+    ctx.lineWidth=2.4;
+    ctx.strokeStyle='#a9efffa8';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paintHazards(time,clock) {
   for (const animal of state?.hazards||[]) {
-    const {x,y,kind}=animal;
+    const {kind}=animal;
+    const pose=swimPose(animal,time,clock);
+    const {x,y}=pose;
     const pulse=reduced?0:Math.sin(time*3+animal.id);
+    if (kind<3) fishWake(animal,pose,time,.93);
     ctx.save();
     ctx.translate(x,y);
     if (kind<3) {
-      if (!reduced) ctx.rotate(animal.direction*pulse*.08);
-      fishSprite(animal,0,-2,time,.9,false);
+      ctx.rotate(pose.direction*pose.tilt);
+      ctx.scale(pose.width,1);
+      fishSprite({...animal,direction:pose.direction},0,-2,time,.93,false);
     } else {
       const sx=(kind-3)*384;
       ctx.save();
@@ -1142,25 +1197,24 @@ function paintHazards(time) {
         }
       }
     }
-    if (!reduced) {
+    if (!reduced && kind>=3) {
       const lift=(time*.7+animal.id*.24)%1;
-      const side=kind<3?-animal.direction:1;
       for(let i=0;i<3;i++) {
         const age=(lift+i*.33)%1;
-        const px=side*(38+age*28)+Math.sin(age*6)*4;
+        const px=38+age*28+Math.sin(age*6)*4;
         const py=12-age*54;
         const radius=(1-age)*(2+i);
         ellipse(px,py,radius,radius,'#e8feff99');
       }
     }
+    ctx.restore();
     if (drag && Math.abs((x-pond.tips[seat])*Math.cos(aimAngle)-(y-pond.tipY)*Math.sin(aimAngle))<46) {
       ctx.strokeStyle='#ff725b';
       ctx.lineWidth=4;
       ctx.beginPath();
-      ctx.arc(0,0,48,0,Math.PI*2);
+      ctx.arc(x,y,48,0,Math.PI*2);
       ctx.stroke();
     }
-    ctx.restore();
   }
 }
 
@@ -1249,11 +1303,11 @@ function paintCountdown(now) {
   const age=counting?digit-state.left:goAge;
   const pop=reduced?0:Math.max(0,1-age*3.6);
   ctx.save();
-  ctx.translate(640,374);
+  ctx.translate(640,347);
   ctx.scale(1+pop*.28,1+pop*.28);
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  ctx.font='bold 106px Trebuchet MS, sans-serif';
+  ctx.font='bold 94px Trebuchet MS, sans-serif';
   ctx.lineJoin='round';
   ctx.strokeStyle='#293458';
   ctx.lineWidth=14;
@@ -1262,7 +1316,7 @@ function paintCountdown(now) {
   ctx.strokeText(text,0,0);
   ctx.fillText(text,0,0);
   if (!reduced) {
-    const radius=62+age*90;
+    const radius=53+age*76;
     ctx.globalAlpha=Math.max(0,1-age*2.6);
     ctx.strokeStyle='#ffe585';
     ctx.lineWidth=5;
@@ -1354,65 +1408,42 @@ function frame(now) {
   }
   syncCatchSound(clock);
   paintSea(time);
-  paintHazards(time);
-  const live=new Set();
+  paintHazards(time,clock);
+  const swimmers=new Set(state?.hazards?.map(animal=>animal.id));
   for (const fish of state?.fish||[]) {
     if (fish.spawnAt>clock) continue;
-    live.add(fish.id);
-    const last=displayedFish.get(fish.id);
-    const next=fish.x+fish.direction*fish.speed*(clock-state.t);
-    const x=last ? last.x+(next-last.x)*.46 : fish.x;
-    const y=last ? last.y+(fish.y-last.y)*.34 : fish.y;
-    const turn=last && last.direction!==fish.direction ? time : last?.turn ?? -1;
-    displayedFish.set(fish.id,{x,y,direction:fish.direction,turn});
-    if (!reduced && time-turn<.16) ellipse(x-fish.direction*46,y,19,4,'#dbfffa80');
-    const turnScale=reduced ? 1 : 1-.54*Math.max(0,1-(time-turn)/.19);
+    swimmers.add(fish.id);
+    const pose=swimPose(fish,time,clock);
+    const {x,y}=pose;
+    const size=state.single?1.23:.91;
+    fishWake(fish,pose,time,size);
     ctx.save();
     ctx.translate(x,y);
-    if (state.single && !reduced) {
-      const dash=fish.dash===undefined?0:Math.max(0,1-(clock-fish.dash)/.45);
-      const squash=Math.sin(time*8)*.038;
-      ctx.rotate(fish.direction*Math.sin(time*2.35)*.13);
-      ctx.scale(1+squash+dash*.15,1-squash-dash*.09);
-      for(let i=0;i<5;i++) {
-        const phase=(time*1.5+i*.2)%1;
-        const px=-fish.direction*(78+phase*(64+dash*95));
-        const py=12+Math.sin(i*4+time*6)*15-phase*35;
-        const r=(1-phase)*(3+i%3);
-        ellipse(px,py,r,r,'#d6fffd90');
-      }
-      if (time-turn<.2) ripple(0,0,time-turn,'#e0ffff');
-      if (fish.dash!==undefined) ripple(0,0,clock-fish.dash,'#e0ffff');
-      const entry=clock-fish.spawnAt;
-      if (entry<.32 && state.phase==='play') {
-        const k=Math.max(0,entry/.32);
-        const scale=1-.24*Math.cos(k*Math.PI*1.5)*(1-k);
-        ctx.scale(scale,scale);
-        ripple(0,0,entry,'#dffffa');
-      }
+    const entry=clock-fish.spawnAt;
+    if (!reduced && state.single) {
+      const bob=state.phase==='countdown'?Math.sin(time*3)*4:0;
+      ctx.translate(0,bob);
+      ctx.rotate(pose.direction*pose.tilt);
+      ctx.scale(1+pose.dash*.12,1-pose.dash*.07);
+      if (entry<.27 && state.phase==='play') ripple(0,0,entry,'#dffffa');
     }
-    ctx.scale(turnScale,1);
-    if (!reduced && fish.kind===1) {
-      const trail=ctx.createLinearGradient(-fish.direction*115,0,0,0);
-      trail.addColorStop(0,'#c7ffff00');
-      trail.addColorStop(1,'#a4fffda8');
-      ctx.fillStyle=trail;
-      for (let n=-1;n<=1;n++) ctx.fillRect(-fish.direction*45,n*9+9, -fish.direction*(fish.speed*.18+Math.abs(n)*9),2);
-    }
-    fishSprite(fish,0,0,time,state.single?1.28:.81);
-    if (drag && state?.chain && (state.single || !state.players[seat].letters?.[state.word.indexOf(fish.letter)])) {
+    ctx.scale(pose.width,1);
+    fishSprite({...fish,direction:pose.direction},0,0,time,size);
+    ctx.restore();
+    if (drag && state.chain && (state.single || !state.players[seat].letters?.[state.word.indexOf(fish.letter)])) {
       const dx=x-pond.tips[seat],dy=y-pond.tipY;
       if (Math.abs(dx*Math.cos(aimAngle)-dy*Math.sin(aimAngle))<55) {
         ctx.strokeStyle='#ffed76';
         ctx.lineWidth=3;
         ctx.beginPath();
-        ctx.ellipse(0,7,80,56,0,0,Math.PI*2);
+        ctx.ellipse(x,y+4,76,55,0,0,Math.PI*2);
         ctx.stroke();
       }
     }
-    ctx.restore();
   }
-  for (const id of displayedFish.keys()) if (!live.has(id)) displayedFish.delete(id);
+  for (const id of displayedFish.keys()) {
+    if (!swimmers.has(id)) displayedFish.delete(id);
+  }
   for(const index of [0,1]) paintBoat(index,time,clock);
   paintCollision(clock);
   paintFoul();

@@ -127,7 +127,13 @@ test('bystanders move during the countdown but the target stays ready for both p
   const game=duel();
   pond.startRound(game);
   const initial=game.hazards.map(a=>a.x);
-  for(let frame=0;frame<30;frame++) pond.update(game,1/60);
+  for(let frame=0;frame<140;frame++) {
+    pond.update(game,1/60);
+    for(const animal of game.hazards) {
+      assert(animal.y>325 && animal.y<628);
+      if (animal.kind===1) assert(animal.x<=499 || animal.x>=781);
+    }
+  }
   assert.equal(game.phase,'countdown');
   assert.equal(game.fish[0].x,640);
   assert.notDeepEqual(game.hazards.map(a=>a.x),initial);

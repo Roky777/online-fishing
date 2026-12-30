@@ -23,13 +23,13 @@ function spawnFish(match) {
   match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:520,
     speed:148+match.round*14,spawnAt:match.t}];
   match.hazards=[
-    {id:10,kind:1,x:265,y:346,speed:116,direction:1,lo:200,hi:760},
-    {id:11,kind:2,x:995,y:420,speed:96,direction:-1,lo:540,hi:1070},
-    {id:12,kind:3,x:329,y:610,speed:58,direction:1,lo:255,hi:552},
-    {id:13,kind:4,x:944,y:565,speed:69,direction:-1,lo:735,hi:1040}
+    {id:10,kind:1,y:359,speed:116,lo:198,hi:760},
+    {id:11,kind:2,y:432,speed:96,lo:540,hi:1070},
+    {id:12,kind:3,y:590,speed:58,lo:255,hi:522},
+    {id:13,kind:4,y:567,speed:69,lo:758,hi:1040}
   ];
   for (const animal of match.hazards) {
-    animal.depth=animal.y+(Math.random()-.5)*30;
+    animal.depth=animal.y+(Math.random()-.5)*24;
     animal.y=animal.depth;
     animal.x=animal.lo+(animal.hi-animal.lo)*(.1+.8*Math.random());
     animal.speed*=.85+Math.random()*.65;
@@ -42,6 +42,11 @@ function spawnFish(match) {
       [animal.lo,animal.hi]=[1280-animal.hi,1280-animal.lo];
     }
   }
+  // Reserve the center for the countdown until both boats can cast.
+  const shallow=match.hazards[0];
+  if (direction>0) shallow.readyHi=499;
+  else shallow.readyLo=781;
+  shallow.x=Math.max(shallow.readyLo??shallow.lo,Math.min(shallow.readyHi??shallow.hi,shallow.x));
 }
 
 function startRound(match) {
@@ -135,24 +140,28 @@ function swim(match,dt) {
     fish.direction*=-1;
     fish.turn=match.t;
   }
-  const target=520+Math.sin(age*2.35)*48+Math.sin(age*4.1)*12;
+  const target=519+Math.sin(age*2.35)*40+Math.sin(age*4.1)*10;
   fish.y+=(target-fish.y)*Math.min(1,dt*8);
   return old;
 }
 
 function swimHazards(match,dt) {
   for (const animal of match.hazards) {
+    const ready=match.phase==='countdown';
+    const lo=ready?animal.readyLo??animal.lo:animal.lo;
+    const hi=ready?animal.readyHi??animal.hi:animal.hi;
     animal.old={x:animal.x,y:animal.y};
     animal.turnIn-=dt;
     animal.x+=animal.direction*animal.speed*dt;
-    if (animal.x<animal.lo || animal.x>animal.hi || animal.turnIn<=0) {
+    if (animal.x<lo || animal.x>hi || animal.turnIn<=0) {
       animal.direction*=-1;
-      animal.x=Math.max(animal.lo,Math.min(animal.hi,animal.x));
+      animal.x=Math.max(lo,Math.min(hi,animal.x));
       animal.turnIn=1.5+Math.random()*3;
       animal.speed=(animal.kind<3?105:65)*(.8+.8*Math.random());
     }
     animal.phase+=dt*(animal.kind<3?1.8:2.3);
-    animal.y=animal.depth+Math.sin(animal.phase)*20;
+    const amplitude=animal.kind===1?13:animal.kind===2?17:18;
+    animal.y=animal.depth+Math.sin(animal.phase)*amplitude;
   }
 }
 
