@@ -10,8 +10,10 @@ const lakeSound = (() => {
       context=new Audio();
       track=new window.Audio('arena.mp3');
       track.loop=true;
+      track.playbackRate=1.18;
+      track.preservesPitch=true;
       music=context.createGain();
-      music.gain.value=.18;
+      music.gain.value=.23;
       context.createMediaElementSource(track).connect(music).connect(context.destination);
       document.addEventListener('visibilitychange',()=>{
         if (document.hidden) track.pause();
@@ -29,7 +31,7 @@ const lakeSound = (() => {
   }
   function enable(value) {
     on=value;
-    if (music) music.gain.setTargetAtTime(on ? .18 : 0,context.currentTime,.025);
+    if (music) music.gain.setTargetAtTime(on ? .23 : 0,context.currentTime,.025);
     if (bus) bus.gain.setTargetAtTime(on ? .57 : 0,context.currentTime,.015);
     if (on) wake();
     else track?.pause();
@@ -110,7 +112,7 @@ const lakeSound = (() => {
       const now=context.currentTime;
       music.gain.cancelScheduledValues(now);
       music.gain.setTargetAtTime(.075,now,.02);
-      music.gain.setTargetAtTime(.18,now+.42,.25);
+      music.gain.setTargetAtTime(.23,now+.42,.25);
     }
     if (cue==='wash') rustle({from:330,to:210,volume:.065,duration:.58});
     if (cue==='cast') rustle({from:680,to:2450,volume:.26,duration:.21});

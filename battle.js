@@ -40,7 +40,8 @@ const artwork=[[sea,'isles.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'
 const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
 const vibration=document.querySelector('#vibrate');
-let boostedCast,practice;
+let boostedCast,cpuMatch;
+let searchTimer;
 let reelInput;
 let drag,aimAngle=0;
 
@@ -176,11 +177,11 @@ function saveSeat() {
 }
 
 function send(data) {
-  if (practice) {
-    if (data.type==='cast') return pond.cast(practice,0,data.seq,data.angle);
-    if (data.type==='pull') return pond.pull(practice,0,data.seq);
-    if (data.type==='reel') return pond.reel(practice,0,data.seq,data.at);
-    if (data.type==='ready') startPractice();
+  if (cpuMatch) {
+    if (data.type==='cast') return pond.cast(cpuMatch,0,data.seq,data.angle);
+    if (data.type==='pull') return pond.pull(cpuMatch,0,data.seq);
+    if (data.type==='reel') return pond.reel(cpuMatch,0,data.seq,data.at);
+    if (data.type==='ready') startCpuMatch();
     return true;
   }
   if (socket?.readyState!==WebSocket.OPEN) return false;
@@ -210,11 +211,13 @@ function showLobby(text='') {
 }
 
 function leave(text) {
+  clearTimeout(searchTimer);
+  quickMatch=false;
   reelInput=null;
   introAt=0;
   pulling=null;
   lines.fill(null);
-  practice=null;
+  cpuMatch=null;
   leaveId++;
   clearTimeout(retryTimer);
   send({type:'leave'});
@@ -261,6 +264,7 @@ function connect(request) {
       connecting=false;
     }
     if (data.type==='seat') {
+      clearTimeout(searchTimer);
       deadline=null;
       ({seat,room,token}=data);
       quickMatch=data.quick;
@@ -275,8 +279,9 @@ function connect(request) {
     if (id!==leaveId) return;
     pending=null;
     deadline ??= Date.now()+30000;
+    if (!token && intent.type==='quick') return startCpu();
     if (Date.now()>=deadline || (!token && (!onPages || queued))) {
-      return leave('Connection lost. Tap Play Online to try again.');
+      return leave('Connection lost. Tap Play to try again.');
     }
     connecting=true;
     drawUi();
@@ -285,7 +290,7 @@ function connect(request) {
 }
 
 function acceptState(data) {
-      if (data.phase!==state?.phase || practice) {
+      if (data.phase!==state?.phase || cpuMatch) {
         phaseAt=performance.now();
         if (data.phase==='countdown') {
           lastCount=0;
@@ -303,7 +308,7 @@ function acceptState(data) {
           pulse([35,50,35,60,90]);
         }
       }
-      if (data.round!==state?.round || data.phase==='countdown'&&(practice || state?.phase!=='countdown')) {
+      if (data.round!==state?.round || data.phase==='countdown'&&(cpuMatch || state?.phase!=='countdown')) {
         lines.fill(null);
         pulling=null;
         reelInput=null;
@@ -324,31 +329,41 @@ function acceptState(data) {
       receivedAt=performance.now();
 }
 
-function startPractice() {
+function startCpuMatch() {
   lakeSound.wake();
   seat=0;
-  room='practice';
-  practice={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,castDelay:pond.castDelay,round:0,
-    phase:practice?.phase,offset:practice?.offset??Math.floor(Math.random()*8),
+  room='cpuMatch';
+  cpuMatch={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,castDelay:pond.castDelay,round:0,
+    phase:cpuMatch?.phase,offset:cpuMatch?.offset??Math.floor(Math.random()*8),
     players:[0,1].map(()=>({socket:true,online:true,wins:0})),
     last:performance.now(),carry:0,nextCast:1};
-  pond.startRound(practice);
-  acceptState(practice);
+  pond.startRound(cpuMatch);
+  acceptState(cpuMatch);
   drawUi();
 }
-document.querySelector('#practice').onclick=startPractice;
+function startCpu() {
+  if (room || (!queued && !connecting)) return;
+  leave();
+  quickMatch=true;
+  startCpuMatch();
+}
 
-function advancePractice(now) {
-  const game=practice;
+function advanceCpuMatch(now) {
+  const game=cpuMatch;
   game.carry+=Math.min(.1,(now-game.last)/1000);
   game.last=now;
   while (game.carry>=1/60) {
     const rival=game.players[1];
-    if (rival.cast?.fish && game.t-rival.cast.bite>.62 && game.round>0) {
+    if (rival.cast?.fish && game.t-rival.cast.bite>game.reaction) {
       pond.reel(game,1,rival.cast.seq);
     }
     if (game.phase==='play' && !rival.cast && game.t>=game.nextCast) {
       const target=game.fish[0];
+      if (!target && game.players[0].cast?.fish) {
+        const shot=game.players[0].cast;
+        const angle=pond.aim(pond.tips[0]-pond.tips[1],420);
+        if (shot.angle>.4 && shot.length>230) pond.cast(game,1,game.t,angle);
+      }
       if (target) {
         const travel=pond.castDelay+(target.y-pond.tipY)/pond.dropSpeed;
         const dx=target.x+target.speed*target.direction*travel-pond.tips[1]+Math.sin(game.t*3)*36;
@@ -359,15 +374,18 @@ function advancePractice(now) {
           const x=animal.x+seconds*animal.speed*animal.direction;
           return Math.abs(pond.tips[1]+Math.tan(angle)*(animal.y-pond.tipY)-x)<58;
         });
-        if (!blocked) pond.cast(game,1,game.t,angle);
+        if (!blocked) {
+          game.reaction=.36+Math.random()*.53;
+          pond.cast(game,1,game.t,angle);
+        }
         else game.nextCast=game.t+.24;
       }
-      if (rival.cast || !target) game.nextCast=game.t+1.5;
+      if (rival.cast || !target) game.nextCast=game.t+.65+Math.random()*.45;
     }
     const phase=game.phase;
     pond.update(game,1/60);
     if (phase!==game.phase) {
-      game.nextCast=game.t+(game.round<2?1.1:.62);
+      game.nextCast=game.t+.45+Math.random()*.65;
       acceptState(game);
     }
     game.carry-=1/60;
@@ -380,6 +398,7 @@ function enter(request) {
   if (location.protocol==='file:') return showLobby('Open this game through its server to play online.');
   if (connecting || room || queued) return;
   lakeSound.wake();
+  if (request.type==='quick') searchTimer=setTimeout(startCpu,6000);
   connect(request);
 }
 document.querySelector('#quick').onclick=()=>enter({type:'quick'});
@@ -452,7 +471,7 @@ function drawUi() {
   if (!score.hidden) {
     score.innerHTML=state.players.map((p,i)=>{
       if (state.single) {
-        const name=i===seat?'You':practice?'CPU':initials[i];
+        const name=i===seat?'You':cpuMatch?'CPU':initials[i];
         const marks=Array.from({length:pond.goal},(_,j)=>'<i aria-hidden="true" class="'+(j<p.wins?'won':'')+'"></i>').join('');
         return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+name+' · '+p.wins+' / '+pond.goal+'</span><div class="marks">'+marks+'</div></div>';
       }
@@ -461,7 +480,7 @@ function drawUi() {
         return '<b class="'+(caught?'caught':state.duel||j===p.index?'pending':'')+'">'+l.toUpperCase()+'</b>';
       }).join('');
       const combo=Number.isFinite(p.points)?' · '+p.points+' pts':p.streak>1?' · '+p.streak+' in a row':'';
-      return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+(i===seat?'You':practice?'CPU':initials[i])+' · '+p.wins+' wins'+combo+'</span><div class="letters">'+letters+'</div></div>';
+      return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+(i===seat?'You':cpuMatch?'CPU':initials[i])+' · '+p.wins+' wins'+combo+'</span><div class="letters">'+letters+'</div></div>';
     }).join('<span class="round">Round '+(state.round+1)+'</span>');
   }
   const playing=state?.phase==='play' || state?.single && ['round','countdown'].includes(state.phase);
@@ -470,7 +489,7 @@ function drawUi() {
   message.classList.toggle('searching',connecting||queued||pause&&!state?.forfeit);
   message.classList.toggle('duel',state?.phase==='countdown'&&!state.single);
   if (connecting) return panel(token?'Reconnecting…':'Connecting…',token?'Your seat is held for 30 seconds.':'The lake may take a minute to wake up.');
-  if (queued) return panel('Finding an opponent…','The match starts automatically when the next player joins.', 'leave','Cancel');
+  if (queued || connecting && intent?.type==='quick' && !token) return panel('Finding an opponent…','A CPU rival will join if nobody is available.', 'leave','Cancel');
   if (!state) return;
   if (pause && !state.forfeit) return panel('Opponent reconnecting','The fish will wait. Their seat is held for up to 30 seconds.');
   if (state.phase==='lobby') {
@@ -498,7 +517,7 @@ function drawUi() {
     state.duel?'Hold Reel, let go on red!':
     state.manualAim?'Hold to aim. Lift to cast. Tap Reel on a bite!':
     state.arena?'Tap Reel on a bite for a speed boost!':'Get ready to cast!');
-  if (state.phase==='round' && !state.single) panel(state.winner===seat?'You got it!':(practice?'CPU':initials[state.winner])+' got it!',state.players[seat].wins+' – '+state.players[1-seat].wins);
+  if (state.phase==='round' && !state.single) panel(state.winner===seat?'You got it!':(cpuMatch?'CPU':initials[state.winner])+' got it!',state.players[seat].wins+' – '+state.players[1-seat].wins);
   if (state.phase==='finished') {
     const youWon=state.winner===seat;
     const ready=state.players[seat]?.ready;
@@ -621,7 +640,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function visualTime() {
-  if (practice) return practice.t+practice.carry;
+  if (cpuMatch) return cpuMatch.t+cpuMatch.carry;
   const offset=state?.phase==='play' && !connecting && state.players.every(p=>p.online)?
     Math.min(.1,(performance.now()-receivedAt)/1000):0;
   return (state?.t||0)+offset;
@@ -1662,13 +1681,13 @@ function paintVersus(time) {
 }
 
 function frame(now) {
-  if (practice) advancePractice(now);
+  if (cpuMatch) advanceCpuMatch(now);
   if (drag && !drag.moved) {
     const phase=Math.asin(drag.angle/pond.maxAngle);
     const direction=seat===0?1:-1;
     aimAngle=pond.maxAngle*Math.sin(phase+direction*(now-drag.start)*.002);
   }
-  if (state?.single && state.phase==='countdown' && !practice && now-lastAim>65 && sentAngle!==aimAngle) {
+  if (state?.single && state.phase==='countdown' && !cpuMatch && now-lastAim>65 && sentAngle!==aimAngle) {
     lastAim=now;
     sentAngle=aimAngle;
     send({type:'aim',angle:aimAngle});

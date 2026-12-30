@@ -2,9 +2,9 @@
 
 Run `npm install` and `npm start` from this folder. Open **http://localhost:8765** on the host computer. The game includes its own pond art and pilot sprites. The Sound button controls water, cast, reel and catch effects.
 
-Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Hold the lake or **Hold** button to sweep the hook. Slide to fine-tune the angle. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
+Choose **Play** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Hold the lake or **Hold** button to sweep the hook. Slide to fine-tune the angle. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
 
-**Practice** runs a local duel against a CPU. Both players aim at the orange fish carrying the match letter. Hooking either unmarked fish, the octopus or the jellyfish gives the rival a point. A simultaneous foul earns no points. First to three points wins.
+If no player connects within six seconds, Play starts a local duel against a CPU. Both players aim at the orange fish carrying the match letter. Hooking either unmarked fish, the octopus or the jellyfish gives the rival a point. A simultaneous foul earns no points. First to three points wins.
 
 Both boats get a synchronized 3–2–1 countdown before each exchange. Aim during the countdown, then release after GO to cast. Bystanders vary their starting positions, speeds, depths and turns each exchange. Your hook comes back automatically. Tap **Pull back** to abandon a cast sooner. A direct hook collision knocks both hooks away. Crossing lines briefly tangles them. Either collision lets a hooked fish escape before it reaches the boat.
 
