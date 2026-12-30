@@ -4,6 +4,10 @@ function createLakeEffects(ctx,reduced) {
   const sprays=[];
   const kicks=[null,null];
   let reward=null;
+  const blurFrame=document.createElement('canvas');
+  blurFrame.width=480;
+  blurFrame.height=270;
+  const blurCtx=blurFrame.getContext('2d');
   // Project a stack of rotating, tapered water ribbons around the hook.
   function vortex(x,y,age,power,sign) {
     const height=power*224;
@@ -154,6 +158,81 @@ function createLakeEffects(ctx,reduced) {
   };
   const duration={splash:.48,bite:.35,bump:.39,knot:.48,foul:.52,score:.57};
   return {
+    speedTrail(point,angle,distance,side,boost,time) {
+      ctx.save();
+      ctx.translate(point.x,point.y);
+      ctx.rotate(-angle);
+      const length=Math.abs(distance);
+      const sign=Math.sign(distance);
+      const color=boost?'#ffda58':side?'#ff9ed3':'#77dcff';
+      const fade=ctx.createLinearGradient(0,0,0,distance);
+      fade.addColorStop(0,'#fffef2');
+      fade.addColorStop(.27,color);
+      fade.addColorStop(1,'#ffffff00');
+      ctx.fillStyle=fade;
+      for (let i=-2;i<=2;i++) {
+        const x=i*(boost?12:6);
+        const width=i===0?8:2;
+        const far=distance*(.6+.4*Math.cos(i*1.9+time*15)**2);
+        ctx.globalAlpha=i===0 ? .66 : .88;
+        ctx.beginPath();
+        ctx.moveTo(x-width,0);
+        ctx.quadraticCurveTo(x-width*1.4,far*.25,x*1.45,far);
+        ctx.quadraticCurveTo(x+width,far*.25,x+width,0);
+        ctx.fill();
+      }
+      ctx.globalAlpha=.7;
+      for (let i=0;i<9;i++) {
+        const progress=(time*4+i*.36)%1;
+        ctx.fillStyle=i%2?color:'#fff';
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(i*7)*progress*24,sign*progress*length,2,5*(1-progress),0,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+    rush(age,viewport) {
+      if (age<0 || age>.38) return;
+      const strength=1-age/.38;
+      const width=viewport.right-viewport.left;
+      const height=viewport.bottom-viewport.top;
+      blurCtx.drawImage(ctx.canvas,0,0,blurFrame.width,blurFrame.height);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(viewport.left,viewport.top,width,height);
+      ctx.ellipse(640,365,470,285,0,0,Math.PI*2);
+      ctx.clip('evenodd');
+      ctx.translate(640,360);
+      for(let pass=1;pass<=4;pass++) {
+        const zoom=1+pass*.012*strength;
+        ctx.globalAlpha=.18*strength;
+        ctx.drawImage(blurFrame,-width*zoom/2,-height*zoom/2,width*zoom,height*zoom);
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.translate(640,360);
+      ctx.globalAlpha=.82*strength;
+      for(let i=0;i<24;i++) {
+        const angle=i*2.4;
+        const dx=Math.cos(angle);
+        const dy=Math.sin(angle);
+        const radius=Math.min((viewport.right-640)/Math.abs(dx),(viewport.bottom-360)/Math.abs(dy));
+        const start=radius*(.66+age*.85);
+        ctx.save();
+        ctx.rotate(angle);
+        const fade=ctx.createLinearGradient(start,0,start+radius*.34,0);
+        fade.addColorStop(0,'#ffffff00');
+        fade.addColorStop(1,i%2?'#fff8ab':'#b7fcff');
+        ctx.fillStyle=fade;
+        ctx.beginPath();
+        ctx.moveTo(start,0);
+        ctx.lineTo(start+radius*.34,-4);
+        ctx.lineTo(start+radius*.34,4);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    },
     storm:stormFx,
     emit(type,x,y,at) {
       if (reduced) return;

@@ -2,6 +2,8 @@
 
 const lakeSound = (() => {
   let context, bus, noise, music, track;
+  let output;
+  const sides=[];
   let on=true;
   let rate=1;
   function tempo(value) {
@@ -25,8 +27,21 @@ const lakeSound = (() => {
         else if (on) track.play().catch(()=>{});
       });
       bus=context.createGain();
-      bus.gain.value=.57;
-      bus.connect(context.destination);
+      bus.gain.value=.65;
+      const limiter=context.createDynamicsCompressor();
+      limiter.threshold.value=-12;
+      limiter.ratio.value=5;
+      limiter.attack.value=.003;
+      limiter.release.value=.12;
+      bus.connect(limiter).connect(context.destination);
+      if (context.createStereoPanner) {
+        for(const pan of [-.64,.64]) {
+          const channel=context.createStereoPanner();
+          channel.pan.value=pan;
+          channel.connect(bus);
+          sides.push(channel);
+        }
+      }
       noise=context.createBuffer(1,context.sampleRate,context.sampleRate);
       const samples=noise.getChannelData(0);
       for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
@@ -37,7 +52,7 @@ const lakeSound = (() => {
   function enable(value) {
     on=value;
     if (music) music.gain.setTargetAtTime(on ? .23 : 0,context.currentTime,.025);
-    if (bus) bus.gain.setTargetAtTime(on ? .57 : 0,context.currentTime,.015);
+    if (bus) bus.gain.setTargetAtTime(on ? .65 : 0,context.currentTime,.015);
     if (on) wake();
     else track?.pause();
   }
@@ -54,7 +69,7 @@ const lakeSound = (() => {
     env.gain.setValueAtTime(.0001,at);
     env.gain.exponentialRampToValueAtTime(volume,at+Math.min(.038,duration*.23));
     env.gain.exponentialRampToValueAtTime(.0001,at+duration);
-    sample.connect(filter).connect(env).connect(bus);
+    sample.connect(filter).connect(env).connect(output);
     sample.start(at,Math.random()*.35);
     sample.stop(at+duration);
   }
@@ -68,12 +83,27 @@ const lakeSound = (() => {
     env.gain.setValueAtTime(.0001,at);
     env.gain.exponentialRampToValueAtTime(volume,at+.009);
     env.gain.exponentialRampToValueAtTime(.0001,at+duration);
-    oscillator.connect(env).connect(bus);
+    oscillator.connect(env).connect(output);
     oscillator.start(at);
     oscillator.stop(at+duration);
   }
-  function play(cue,intensity=1) {
+  function play(cue,intensity=1,side) {
     if (!on || context?.state!=='running' || document.hidden) return;
+    output=sides[side]||bus;
+    if (cue==='aim') {
+      ping(390,570,.09,.13);
+      rustle({from:1900,to:4400,volume:.1,duration:.12,band:2});
+    }
+    if (cue==='ready') {
+      ping(610,920,.1,.1);
+      ping(1060,1370,.08,.15,.06);
+    }
+    if (cue==='finish') {
+      ping(146,53,.32,.38);
+      rustle({from:2100,to:400,volume:.26,duration:.4});
+      ping(880,880,.15,.46,.14);
+      ping(1320,1320,.12,.52,.25);
+    }
     if (cue==='tick') {
       const frequency=[0,740,555,440][intensity];
       ping(frequency,frequency*.99,.21,.22);
@@ -81,11 +111,14 @@ const lakeSound = (() => {
       rustle({from:1900,to:350,volume:.12,duration:.09});
     }
     if (cue==='go') {
+      ping(168,61,.34,.28);
       ping(880,880,.18,.23);
       ping(1320,1290,.13,.26,.07);
       rustle({from:630,to:3020,volume:.21,duration:.24});
     }
     if (cue==='foul') {
+      ping(155,68,.22,.25);
+      rustle({from:2500,to:600,volume:.19,duration:.21});
       ping(560,390,.16,.15);
       ping(330,220,.15,.22,.14);
     }
@@ -105,6 +138,9 @@ const lakeSound = (() => {
       ping(475,920,.14,.16);
     }
     if (cue==='tight') {
+      ping(210,82,.28*intensity,.2);
+      rustle({from:680,to:3300,volume:.27*intensity,duration:.38,band:2.6});
+      ping(870,1660,.09*intensity,.31,.06);
       rustle({from:2100,to:4300,volume:.19*intensity,duration:.2,band:1.3});
       ping(690,1000,.14*intensity,.17);
     }
@@ -116,6 +152,8 @@ const lakeSound = (() => {
       music.gain.setTargetAtTime(.23,context.currentTime+.55,.18);
     }
     if (cue==='storm') {
+      ping(88,46,.23,.43);
+      rustle({from:5000,to:950,volume:.21,duration:.45,band:1.7},.06);
       ping(145,52,.3,.42);
       rustle({from:3400,to:280,volume:.4,duration:.62});
       rustle({from:1600,to:460,volume:.2,duration:.32},.15);
@@ -136,19 +174,31 @@ const lakeSound = (() => {
       music.gain.setTargetAtTime(.23,now+.42,.25);
     }
     if (cue==='wash') rustle({from:330,to:210,volume:.065,duration:.58});
-    if (cue==='cast') rustle({from:680,to:2450,volume:.26,duration:.21});
+    if (cue==='cast') {
+      rustle({from:680,to:3100,volume:.33*intensity,duration:.23});
+      rustle({from:4400,to:830,volume:.21*intensity,duration:.18,band:1.8},.1);
+      ping(285,104,.21*intensity,.15,.04);
+      ping(1430,980,.08*intensity,.085,.12);
+    }
     if (cue==='splash' || cue==='escape') {
       rustle({from:1350,to:320,volume:(cue==='escape' ? .38 : .31)*intensity,duration:.32,band:.84});
       ping(260,107,.16*intensity,.14);
       ping(460,680,.075*intensity,.1,.093);
     }
-    if (cue==='reel') rustle({from:2050,to:1250,volume:.105*intensity,duration:.033,band:1.4});
+    if (cue==='reel') {
+      rustle({from:3050,to:1250,volume:.18*intensity,duration:.038,band:2.2});
+      ping(1070,540,.067*intensity,.038);
+    }
     if (cue==='bite') {
+      ping(180,74,.33*intensity,.22);
+      ping(860,440,.12*intensity,.11,.03);
       rustle({from:800,to:420,volume:.25*intensity,duration:.123});
       const pitch=260+intensity*130;
       ping(pitch,pitch*1.4,.13*intensity,.15);
     }
     if (cue==='catch') {
+      ping(240,90,.23*intensity,.24);
+      rustle({from:3400,to:1200,volume:.2*intensity,duration:.25},.16);
       const gain=Math.min(1,intensity);
       ping(640,605,.17*gain,.24);
       ping(1020,945,.095*gain,.18,.034);

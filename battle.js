@@ -311,7 +311,7 @@ function acceptState(data) {
           lastCount=0;
         }
         if (data.winner===seat && ['round','finished'].includes(data.phase) && !data.forfeit) {
-          lakeSound.play('round');
+          lakeSound.play(data.phase==='finished'?'finish':'round');
           pulse([35,50,35,60,90]);
         }
       }
@@ -473,9 +473,11 @@ function drawUi() {
   const rival=state?.players[1-seat]?.cast;
   const stunned=player?.stunned>state?.t;
   const warning=state?.storm && !state.storm.result && state.storm.seat!==seat;
+  const wasHidden=stormButton.hidden;
   stormButton.hidden=castButton.hidden || !state?.powers || preparing || !!player?.cast?.fish || stunned ||
     player?.spent || !rival || !!rival.lockedUntil || rival.boost || (!rival.down && !rival.fish) || warning;
   if (!stormButton.hidden) {
+    if (wasHidden) lakeSound.play('ready',1,seat);
     const move=rival.fish?'Tornado':'Gust';
     if (stormButton.textContent!==move) stormButton.textContent=move;
     stormButton.disabled=false;
@@ -612,7 +614,7 @@ function tryCast() {
       pulling=player.cast.seq;
       drawUi();
       pulse(15);
-      lakeSound.play('boost');
+      lakeSound.play('boost',1,seat);
     }
     return;
   }
@@ -621,7 +623,7 @@ function tryCast() {
   const angle=state.manualAim?aimAngle:legacySwing(t,seat);
   if (send({type:'cast',seq,angle})) {
     pending={seq,at:t,angle,sent:performance.now()};
-    lakeSound.play('cast');
+    lakeSound.play('cast',1,seat);
     pulse(12);
     drawUi();
   }
@@ -650,6 +652,7 @@ function startAim(event) {
   if (!state.manualAim || state.players[seat].cast) return tryCast();
   lakeSound.wake();
   const button=event.currentTarget===castButton;
+  lakeSound.play('aim',1,seat);
   drag={id:event.pointerId,button,x:event.clientX,y:event.clientY,angle:aimAngle,start:performance.now()};
   event.currentTarget.setPointerCapture(event.pointerId);
   drawUi();
@@ -1005,12 +1008,12 @@ function syncFeedback(clock) {
   const storm=state.storm;
   if (storm) {
     feedbackOnce('storm',storm.at,storm.at,clock,()=>{
-      lakeSound.play('windup');
+      lakeSound.play('windup',1,storm.seat);
       pulse(storm.seat===seat?20:[15,40,22]);
     });
     if (storm.result) feedbackOnce('impact',storm.at,storm.impact,clock,at=>{
       const blocked=storm.result==='blocked';
-      lakeSound.play(blocked?'block':'storm');
+      lakeSound.play(blocked?'block':'storm',1,1-storm.seat);
       effects.kick(1-storm.seat,at,blocked ? .6 : 2.4);
       effects.emit(blocked?'score':'splash',storm.x,storm.y,at);
       pulse(blocked?25:[40,35,55,40,30]);
@@ -1037,13 +1040,14 @@ function syncFeedback(clock) {
     const shot=cast||(index===seat?pending:null);
     const volume=index===seat?1:.55;
     if (shot) {
+      if (index!==seat) feedbackOnce('cast'+index,shot.seq,shot.at,clock,()=>lakeSound.play('cast',.83,index));
       const when=shot.at+(state.castDelay||0)+.035;
       feedbackOnce('splash'+index,shot.seq,when,clock,at=>{
         const y=282;
         const x=pond.tips[index]+Math.tan(shot.angle)*(y-pond.tipY);
         effects.emit('splash',x,y,at);
         effects.kick(index,at,.54);
-        lakeSound.play('splash',volume*.86);
+        lakeSound.play('splash',volume*.96,index);
         if(index===seat) pulse(15);
       });
     }
@@ -1051,25 +1055,25 @@ function syncFeedback(clock) {
       const point=pond.hook(index,cast.angle,cast.biteLength??cast.length);
       effects.emit('bite',point.x,point.y,at);
       effects.kick(index,at,.83);
-      lakeSound.play('bite',volume);
+      lakeSound.play('bite',volume,index);
       if(index===seat) pulse([20,26,18]);
     });
     if (cast?.yank) feedbackOnce('reel'+index,cast.seq,cast.yank.at,clock,at=>{
       const point=pond.hook(index,cast.angle,cast.length);
       effects.emit(cast.yank.good?'bite':'splash',point.x,point.y,at);
       effects.kick(index,at,cast.yank.good?1.35:.5);
-      lakeSound.play(cast.yank.good?'tight':'slip',volume);
+      lakeSound.play(cast.yank.good?'tight':'slip',volume,index);
       if (index===seat) pulse(cast.yank.good?[23,26,44]:[27,42,14]);
     });
     if (index===seat && cast && !cast.down && state.phase==='play' &&
         clock>=reelBeat && !(cast.lockedUntil>clock)) {
       reelBeat=clock+(cast.fish&&state.tug ? .063*pond.reelSpeed/pond.reelRate(cast,clock) : .087);
-      lakeSound.play('reel',cast.fish||cast.catch?.length?1:.59);
+      lakeSound.play('reel',cast.fish||cast.catch?.length?1:.59,index);
     }
     const event=player.event;
     if (event) feedbackOnce('land'+index,event.at,event.at,clock,at=>{
       const size=event.catch?.length||1;
-      lakeSound.play(event.correct?'catch':'escape',index===seat?size:.8);
+      lakeSound.play(event.correct?'catch':'escape',index===seat?size:.8,index);
       if(index===seat) pulse(event.correct?[20,38,45]:65);
       if (!event.correct || !state.single) return;
       const x=boats[index]+(index?-1:1)*52;
@@ -1092,7 +1096,7 @@ function paintTension(clock) {
   if (tension.hidden) return;
   const sweet=age>=pond.tug.open && age<=pond.tug.close;
   if (sweet&&!hint&&!pending) feedbackOnce('reelWindow',cast.seq,cast.bite+pond.tug.open,clock,()=>{
-    lakeSound.play('reelWindow');
+    lakeSound.play('reelWindow',1,seat);
     pulse(14);
   });
   tension.classList.toggle('sweet',sweet&&!hint&&!pending);
@@ -1304,19 +1308,10 @@ function paintBoat(index,t,clock) {
     }
   }
   if (!reduced && (cast||local) && !(cast?.lockedUntil>clock)) {
-    const distance=cast?.boost?138:65;
     const returning=cast && (!cast.down || index===seat && pulling===cast.seq);
-    const trail=pond.hook(index,angle,Math.max(pond.rest,length+(returning?distance:-distance)));
-    const blur=ctx.createLinearGradient(trail.x,trail.y,endpoint.x,endpoint.y);
-    blur.addColorStop(0,'#ffffff00');
-    blur.addColorStop(1,cast?.boost?'#ffdf6d':'#e3ffffb0');
-    ctx.strokeStyle=blur;
-    ctx.lineWidth=cast?.boost?18:9;
-    ctx.lineCap='round';
-    ctx.beginPath();
-    ctx.moveTo(trail.x,trail.y);
-    ctx.lineTo(endpoint.x,endpoint.y);
-    ctx.stroke();
+    const speed=returning?pond.reelRate(cast,clock):pond.dropSpeed;
+    const distance=Math.min(speed*.145,returning?560-length:length-pond.rest);
+    if (distance>3) effects.speedTrail(endpoint,angle,returning?distance:-distance,index,cast?.boost,t);
   }
   const locked=cast?.lockedUntil>clock;
   if (locked && !reduced) {
@@ -1354,6 +1349,14 @@ function paintBoat(index,t,clock) {
       ctx.stroke();
       ctx.save();
       ctx.translate(endpoint.x+dx,endpoint.y+dy);
+      if (cast.boost && !reduced) {
+        const streak=Math.min(1,(clock-cast.yank.at)*12);
+        ctx.globalAlpha=.16*streak;
+        for (let j=3;j>0;j--) {
+          ctx.drawImage(reef,0,82,384,340,-65+j*14*Math.sin(angle),-54+j*14*Math.cos(angle),130,108);
+        }
+        ctx.globalAlpha=1;
+      }
       const pop=reduced?0:Math.max(0,1-(clock-cast.bite)/.24);
       if (!reduced) ctx.rotate(Math.sin(t*17+i)*.16);
       fishSprite({...fish,direction},0,0,t*1.6,state.single?1.28+pop*.12:.66);
@@ -1503,6 +1506,20 @@ function fishWake(animal,pose,time,size) {
   const burst=Math.max(0,1-pose.age/.24)+pose.dash;
   ctx.save();
   ctx.translate(pose.x,pose.y);
+  if (burst>.08 && animal.kind===0) {
+    const length=burst*95;
+    const fade=ctx.createLinearGradient(0,0,side*length,0);
+    fade.addColorStop(0,'#ffd88b9c');
+    fade.addColorStop(1,'#ff9f5c00');
+    ctx.fillStyle=fade;
+    for(const y of [-25,0,26]) {
+      ctx.beginPath();
+      ctx.moveTo(0,y-5);
+      ctx.lineTo(side*length,y);
+      ctx.lineTo(0,y+5);
+      ctx.fill();
+    }
+  }
   for(let i=0;i<6;i++) {
     const u=(time*(.8+animal.speed*.003)+i*.17+animal.id*.19)%1;
     const x=side*size*(53+u*(35+burst*44));
@@ -1858,6 +1875,11 @@ function frame(now) {
     if (!swimmers.has(id)) displayedFish.delete(id);
   }
   for(const index of [0,1]) paintBoat(index,time,clock);
+  if (!reduced && state?.phase==='play') {
+    const boost=state.players.find(player=>player.cast?.boost);
+    if (boost) effects.rush(clock-boost.cast.yank.at,viewport);
+    else if (storm?.impact && storm.result!=='blocked') effects.rush(clock-storm.impact,viewport);
+  }
   paintCollision(clock);
   paintFoul();
   paintPoint();
