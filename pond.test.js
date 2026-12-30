@@ -12,6 +12,18 @@ function duel() {
   return game;
 }
 
+test('the server uses the released angle and rejects invalid directions',()=>{
+  const game=duel();
+  for (const angle of [null,NaN,Infinity,'0',-1,1]) {
+    assert.equal(pond.cast(game,0,1,angle),false);
+  }
+  const angle=pond.aim(120,280);
+  assert.equal(pond.cast(game,0,2,angle),true);
+  assert.equal(game.players[0].cast.angle,angle);
+  assert.equal(pond.cast(game,0,3,0),false);
+  assert.equal(pond.aim(-500,1),-pond.maxAngle);
+});
+
 test('a boost is valid once, only for the current correct bite and inside the reaction window',()=>{
   const game=duel();
   const player=game.players[0];

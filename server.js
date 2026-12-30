@@ -119,7 +119,7 @@ sockets.on('connection',socket=>{
         }
       }
       if (data.type==='cast' && Number.isSafeInteger(data.seq) && room.players.every(p=>p.socket)) {
-        const accepted=pond.cast(room,socket.seat,data.seq);
+        const accepted=pond.cast(room,socket.seat,data.seq,data.angle);
         send(socket,{type:'cast',seq:data.seq,accepted});
       }
       if (data.type==='boost' && room.players.every(p=>p.socket)) pond.boost(room,socket.seat,data.seq);
@@ -162,7 +162,7 @@ sockets.on('connection',socket=>{
 
 function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
-    arena:true,overtime:room.overtime,
+    arena:true,manualAim:true,overtime:room.overtime,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
     fish:room.fish.filter(f=>f.spawnAt<=room.t).map(({id,letter,x,y,kind,direction,speed})=>
       ({id,letter,x:Math.round(x),y:Math.round(y),kind,direction,speed})),

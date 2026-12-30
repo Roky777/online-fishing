@@ -8,6 +8,7 @@ const reelSpeed = 850;
 const bitePause = .115;
 const roundTime = 45;
 const boostWindow = .65;
+const maxAngle = .74;
 function reelRate(c,time) {
   if (c.boost) return 1450;
   if (!c.fish) return reelSpeed;
@@ -15,8 +16,8 @@ function reelRate(c,time) {
 }
 const words = ['fish','wave','shell'];
 
-function aim(time,seat,round) {
-  return Math.sin(time*(1.65+round*.22)+(seat ? Math.PI : 0))*(.74+round*.09);
+function aim(dx,dy) {
+  return Math.max(-maxAngle,Math.min(maxAngle,Math.atan2(dx,Math.max(1,dy))));
 }
 
 function hook(seat,angle,length) {
@@ -49,10 +50,11 @@ function startRound(match) {
   });
 }
 
-function cast(match,seat,seq) {
+function cast(match,seat,seq,angle=0) {
   const p = match.players[seat];
   if (match.phase!=='play' || p.cast || p.cooldown>match.t) return false;
-  p.cast = {seq,angle:aim(match.t,seat,match.round),length:rest,down:true,fish:null,at:match.t};
+  if (!Number.isFinite(angle) || Math.abs(angle)>maxAngle) return false;
+  p.cast = {seq,angle,length:rest,down:true,fish:null,at:match.t};
   return true;
 }
 
@@ -198,5 +200,5 @@ function update(match,dt) {
   }
 }
 
-const pond = {tips,tipY,rest,dropSpeed,reelSpeed,reelRate,bitePause,roundTime,boostWindow,aim,hook,startRound,cast,boost,update};
+const pond = {tips,tipY,rest,dropSpeed,reelSpeed,reelRate,bitePause,roundTime,boostWindow,maxAngle,aim,hook,startRound,cast,boost,update};
 if (typeof module!=='undefined') module.exports=pond;
