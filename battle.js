@@ -481,7 +481,7 @@ function drawUi() {
     player?.spent || !rival || !!rival.lockedUntil || rival.boost || (!rival.down && !rival.fish) || warning;
   if (!stormButton.hidden) {
     if (wasHidden) lakeSound.play('ready',1,seat);
-    const move=rival.fish?'Tornado':'Gust';
+    const move=rival.fish?'Tornado · Free fish':'Gust · Stop hook';
     if (stormButton.textContent!==move) stormButton.textContent=move;
     stormButton.disabled=false;
   }
@@ -508,7 +508,7 @@ function drawUi() {
   castButton.classList.toggle('stunned',!!stunned);
   if (castButton.textContent!==action) castButton.textContent=action;
   guide.hidden=!stormButton.hidden || !state?.single || pause || connecting || !['play','countdown'].includes(state.phase) || !!player?.cast;
-  const instruction=stunned?'Hook recovering…':preparing?'Aim now. Cast on GO.':drag?'Slide to aim · Lift to cast':'Catch the crowned fish';
+  const instruction=stunned?'Hook recovering…':preparing?'Aim now. Cast on GO.':drag?'Slide to aim · Lift to cast':'Hold, aim at the crown, release';
   if (guide.textContent!==instruction) guide.textContent=instruction;
   if (!tug) tension.hidden=true;
   score.hidden=!state?.word;
@@ -1886,7 +1886,18 @@ function frame(now) {
     ctx.scale(pose.width,1);
     fishSprite({...fish,direction:pose.direction,alert},0,0,time,size);
     ctx.restore();
-    if (drag && state.chain && (state.single || !state.players[seat].letters?.[state.word.indexOf(fish.letter)])) {
+    if (state.single && !castButton.hidden && !castButton.disabled && !state.players[seat].cast) {
+      const dx=x-pond.tips[seat],dy=y-pond.tipY;
+      const aligned=Math.abs(dx*Math.cos(aimAngle)-dy*Math.sin(aimAngle))<55;
+      ctx.save();
+      ctx.strokeStyle=aligned?'#fff38a':'#ffde7fa3';
+      ctx.lineWidth=aligned?5:2;
+      ctx.beginPath();
+      ctx.ellipse(x,y+4,81,58,0,0,Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+      if (drag && state.phase==='play' && aligned) castButton.textContent='Release now!';
+    } else if (drag && state.chain && !state.single && !state.players[seat].letters?.[state.word.indexOf(fish.letter)]) {
       const dx=x-pond.tips[seat],dy=y-pond.tipY;
       if (Math.abs(dx*Math.cos(aimAngle)-dy*Math.sin(aimAngle))<55) {
         ctx.strokeStyle='#ffed76';

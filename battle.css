@@ -292,7 +292,7 @@ input::placeholder { text-transform: none; color: #5c5260; }
   bottom:var(--edge-bottom);
   z-index:2;
   color:#0b3849;
-  font-size:clamp(14px,4.4dvh,24px);
+  font-size:clamp(12px,3.7dvh,21px);
   --button-art:var(--button-teal);
   --glow-color:#7bffff;
   --glow:6px;
