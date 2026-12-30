@@ -14,7 +14,10 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sea=new Image();
 const parts=new Image();
 const pilots=new Image();
-const artwork=[[sea,'arena.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots.webp']];
+const throws=new Image();
+const artwork=[[sea,'arena.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp']];
+// Far palm in each 384-pixel Spark Toss frame, in the same order as the atlas.
+const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
 const vibration=document.querySelector('#vibrate');
 let boostedCast,heardBoost;
@@ -224,18 +227,18 @@ function drawUi() {
   castButton.classList.toggle('boost',boost);
   if (castButton.hidden || castButton.disabled || boost) drag=null;
   castButton.classList.toggle('aiming',!!drag);
-  const action=boost?'Reel!':snag?'Snag!':player?.cast?.boost?'Rush!':drag?'Release':state?.manualAim?'Aim':'Cast';
+  const action=boost?'Reel!':snag?'Snag!':player?.cast?.boost?'Rush!':drag?'Release':state?.manualAim?'Hold':'Cast';
   if (castButton.textContent!==action) castButton.textContent=action;
   score.hidden=!state?.word;
   const key=JSON.stringify([room,connecting,queued,state?.phase,state?.round,state?.word,state?.winner,state?.forfeit,
     state?.phase==='countdown'?Math.ceil(state.left):0,
-    state?.players.map(p=>[p.ready,p.online,p.index,p.wins])]);
+    state?.players.map(p=>[p.ready,p.online,p.index,p.wins,p.points])]);
   if (uiKey===key) return;
   uiKey=key;
   if (!score.hidden) {
     score.innerHTML=state.players.map((p,i)=>{
       const letters=[...state.word].map((l,j)=>'<b class="'+(j<p.index?'caught'+(j===p.index-1?' land':''):j===p.index?'pending':'')+'">'+l.toUpperCase()+'</b>').join('');
-      const combo=p.streak>1?' · '+p.streak+' in a row':'';
+      const combo=Number.isFinite(p.points)?' · '+p.points+' pts':p.streak>1?' · '+p.streak+' in a row':'';
       return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+(i===seat?'You':initials[i])+' · '+p.wins+' wins'+combo+'</span><div class="letters">'+letters+'</div></div>';
     }).join('<span class="round">Round '+(state.round+1)+'</span>');
   }
@@ -266,7 +269,7 @@ function drawUi() {
   }
   message.classList.toggle('duel',state.phase==='countdown');
   if (state.phase==='countdown') panel(String(Math.max(1,Math.ceil(state.left))),
-    state.manualAim?'Drag to aim. Lift to cast. Tap Reel on a bite!':
+    state.manualAim?'Hold to aim. Lift to cast. Tap Reel on a bite!':
     state.arena?'Tap Reel on a bite for a speed boost!':'Get ready to cast!');
   if (state.phase==='round') panel(state.winner===seat?'You reeled it in!':initials[state.winner]+' wins the round!',state.word.toUpperCase()+' · Next round coming up');
   if (state.phase==='finished') {
@@ -320,6 +323,8 @@ function legacySwing(time,index) {
 function updateAim(event) {
   const bounds=canvas.getBoundingClientRect();
   const dx=(event.clientX-drag.x)*canvas.width/bounds.width;
+  if (!drag.moved && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8) return;
+  drag.moved=true;
   if (drag.button) {
     aimAngle=Math.max(-pond.maxAngle,Math.min(pond.maxAngle,drag.angle+dx/330));
   } else {
@@ -335,9 +340,8 @@ function startAim(event) {
   if (!state.manualAim || canBoost(state.players[seat])) return tryCast();
   lakeSound.wake();
   const button=event.currentTarget===castButton;
-  drag={id:event.pointerId,button,x:event.clientX,angle:aimAngle};
+  drag={id:event.pointerId,button,x:event.clientX,y:event.clientY,angle:aimAngle,start:performance.now()};
   event.currentTarget.setPointerCapture(event.pointerId);
-  if (!button) updateAim(event);
   drawUi();
 }
 
@@ -505,7 +509,7 @@ function syncCatchSound(clock) {
   const player=state.players[seat];
   const cast=player?.cast;
   if (cast) {
-    if (cast.seq!==heardCast && clock-cast.at>=.065 && clock-cast.at<.36) {
+    if (cast.seq!==heardCast && clock-cast.at>=(state.castDelay||0)+.065 && clock-cast.at<.46) {
       heardCast=cast.seq;
       lakeSound.play('splash',.8);
     }
@@ -591,19 +595,33 @@ function paintBoat(index,t,clock) {
   const cast=p?.cast;
   const local=index===seat && !cast && pending;
   const elapsed=cast?clock-cast.at:local?clock-local.at:0;
-  const flick=reduced?0:Math.sin(Math.PI*Math.min(1,Math.max(0,elapsed)/.19));
+  const delay=state?.castDelay||0;
+  const flight=Math.max(0,elapsed-delay);
+  const holding=index===seat && drag && !cast && !local;
+  const windup=holding?Math.min(1,(performance.now()-drag.start)/170):0;
+  const action=!reduced && (holding || (cast||local) && elapsed<.44);
+  const pose=holding?Math.min(2,Math.floor(windup*3)):elapsed<.045?3:elapsed<.09?4:elapsed<.15?5:elapsed<.26?6:7;
+  const flick=action?(holding?-windup:Math.sin(Math.min(1,elapsed/.38)*Math.PI)):0;
+  const pull=holding?windup:action?Math.max(0,1-elapsed/.11):0;
+  const rodX=118+flick*26-pull*30;
+  const rodY=pond.tipY-270-48*Math.max(0,flick)-46*pull;
   const tug=cast?.bite && !reduced?Math.sin((clock-cast.bite)*24)*Math.exp(-5*(clock-cast.bite)):0;
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
   const idleAngle=state?.manualAim?(index===seat?aimAngle:0):legacySwing(clock,index);
   const angle=cast?.angle ?? local?.angle ?? idleAngle;
   const pausedBite=cast?.fish && clock-cast.bite<pond.bitePause;
-  const projected=cast ? cast.length+Math.max(0,clock-state.t)*(cast.down?pond.dropSpeed:pausedBite?0:-pond.reelRate(cast,clock)) : null;
+  const projected=cast ? cast.length+Math.max(0,clock-Math.max(state.t,cast.at+delay))*(cast.down?pond.dropSpeed:pausedBite?0:-pond.reelRate(cast,clock)) : null;
   const floor=state?.arena && cast?.fish && !cast.boost && cast.fish.letter===state.word[p.index] &&
     clock-cast.bite<pond.boostWindow ? pond.rest+55 : pond.rest;
-  const length=projected===null ? (local?pond.rest+Math.min(.55,Math.max(0,elapsed))*pond.dropSpeed:pond.rest) :
+  const length=projected===null ? (local?pond.rest+Math.min(.55,flight)*pond.dropSpeed:pond.rest) :
     Math.max(floor,projected);
   const active=!!(state?.word && state.phase!=='finished');
   const endpoint=pond.hook(index,angle,length);
+  if (action && (holding || elapsed<delay)) {
+    const swing=holding?1:1-elapsed/delay;
+    endpoint.x+=direction*(rodX-118)*swing;
+    endpoint.y+=(rodY+35+bob)*swing-36*Math.sin(Math.PI*swing);
+  }
   ellipse(x,284,130,9,'#046d9438');
   const hull=getHull(index);
   const impact=cast||local?Math.max(0,1-Math.abs(elapsed-.08)*3):0;
@@ -641,7 +659,7 @@ function paintBoat(index,t,clock) {
   ctx.strokeStyle=lineColors[index];
   ctx.lineWidth=3;
   ctx.beginPath();
-  ctx.moveTo(tip,pond.tipY+bob-14*flick);
+  ctx.moveTo(x+direction*rodX,270+bob+rodY);
   ctx.quadraticCurveTo((tip+endpoint.x)/2+direction*flick*35,(pond.tipY+endpoint.y)/2,endpoint.x,endpoint.y);
   ctx.stroke();
   ctx.strokeStyle='#17374b';
@@ -675,7 +693,7 @@ function paintBoat(index,t,clock) {
   if (cast||local) {
     const splashAt=.065;
     const splashX=tip+Math.tan(angle)*(286-pond.tipY);
-    ripple(splashX,286,elapsed-splashAt,'#e4fff6');
+    ripple(splashX,286,flight-splashAt,'#e4fff6');
   }
 
   ctx.save();
@@ -685,28 +703,35 @@ function paintBoat(index,t,clock) {
   const celebrating=state?.winner===index&&['round','finished'].includes(state.phase);
   const winAge=(performance.now()-phaseAt)/1000;
   const jump=celebrating&&!reduced&&winAge<.85?Math.sin(winAge*Math.PI/.85)*28:0;
-  if (pilots.naturalWidth) {
+  if (action) {
+    ctx.drawImage(throws,pose*384,index*384,384,384,-103,-158,158,162);
+  } else if (pilots.naturalWidth) {
     const cheering=celebrating&&!reduced;
     const frame=reduced?0:cheering?Math.min(7,Math.floor(winAge*7)):Math.floor(t*2)%8;
     const row=index*2+Number(cheering);
-    ctx.drawImage(pilots,frame*128,row*128,128,128,-103,-158-jump,158,162);
+    ctx.drawImage(pilots,frame*384,row*384,384,384,-103,-158-jump,158,162);
   }
+  const grip=action?grips[pose]:[254,278];
+  const handX=-103+grip[0]*158/384;
+  const handY=-158+grip[1]*162/384;
   const rod=new Path2D();
-  rod.moveTo(10,-38);
-  rod.quadraticCurveTo(63,-98+tug*18+(cast?.fish?24:0),118,pond.tipY-270-14*flick);
+  rod.moveTo(handX,handY);
+  rod.quadraticCurveTo((handX+rodX)/2,Math.min(handY,rodY)-39+pull*24+tug*18+(cast?.fish?24:0),rodX,rodY);
   ctx.lineCap='round';
   for(const [stroke,color] of [[8,'#422c30'],[5,index?'#e095b5':'#dfa059'],[1.5,'#ffe8a4']]) {
     ctx.lineWidth=stroke;
     ctx.strokeStyle=color;
     ctx.stroke(rod);
   }
-  ellipse(26,-42,9,9,lineColors[index]);
+  const reelX=handX+16;
+  const reelY=handY-4;
+  ellipse(reelX,reelY,9,9,lineColors[index]);
   const reel=reduced ? 0 : length/9;
   for (let i=0;i<3;i++) {
     const a=reel+i*Math.PI*2/3;
-    ellipse(26+6*Math.cos(a),-42+6*Math.sin(a),1.8,1.8,'#fff4c7');
+    ellipse(reelX+6*Math.cos(a),reelY+6*Math.sin(a),1.8,1.8,'#fff4c7');
   }
-  ellipse(26,-42,3,3,'#ffe4ac');
+  ellipse(reelX,reelY,3,3,'#ffe4ac');
   if (hull) ctx.drawImage(hull,-152,-41,304,79);
   ctx.restore();
   if (cast?.contested && clock-cast.at<1.5) {
@@ -718,6 +743,19 @@ function paintBoat(index,t,clock) {
   if (p?.event) {
     const event=p.event;
     const age=clock-event.at+(['round','finished'].includes(state.phase)?winAge:0);
+    if (event.delta && age<.9) {
+      ctx.save();
+      ctx.font='bold 38px Trebuchet MS, sans-serif';
+      ctx.textAlign='center';
+      ctx.lineWidth=6;
+      ctx.strokeStyle='#142d4d';
+      ctx.fillStyle=event.correct?'#ffed76':'#ff8a8a';
+      const text=event.correct?'+'+event.delta:String(event.delta);
+      const y=338-(reduced?0:age*52);
+      ctx.strokeText(text,x,y);
+      ctx.fillText(text,x,y);
+      ctx.restore();
+    }
     if (age<.56 && !reduced) {
       const k=age/.56;
       const start=pond.hook(index,event.angle,pond.rest);
@@ -784,13 +822,18 @@ function paintVersus(time) {
     ctx.shadowBlur=18;
     ctx.shadowOffsetY=12;
     const frame=Math.floor(t*3)%8;
-    ctx.drawImage(pilots,frame*128,i*256,128,128,-size/2,-size/2,size,size);
+    ctx.drawImage(pilots,frame*384,i*768,384,384,-size/2,-size/2,size,size);
     ctx.restore();
   }
   ctx.restore();
 }
 
 function frame(now) {
+  if (drag && !drag.moved) {
+    const phase=Math.asin(drag.angle/pond.maxAngle);
+    const direction=seat===0?1:-1;
+    aimAngle=pond.maxAngle*Math.sin(phase+direction*(now-drag.start)*.002);
+  }
   if (pending && now-pending.sent>800) { pending=null; drawUi(); }
   if (!assetsReady) {
     requestAnimationFrame(frame);

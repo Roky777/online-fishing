@@ -2,9 +2,9 @@
 
 Run `npm install` and `npm start` from this folder. Open **http://localhost:8765** on the host computer. The game includes its own pond art and pilot sprites. The Sound button controls water, cast, reel and catch effects.
 
-Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Drag across the lake to aim, or slide left and right from **Aim**. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
+Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Hold the lake or **Hold** button to sweep the hook. Slide to fine-tune the angle. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
 
-Catch the highlighted letter. Tap **Reel!** within 650 ms of a correct bite for a faster return. A wrong catch delays the next cast by 650 ms. Finish the word first or lead after 45 seconds to win the round. If tied, the next correct catch wins. Win two rounds to take the match. Sound controls the instrumental track and effects. Supported devices also have a separate haptics switch.
+Catch the highlighted letter for 10 points. A wrong catch costs 5 points and delays the next cast by 650 ms. Tap **Reel!** within 650 ms of a correct bite for a faster return. Finish the word first or lead on points after 45 seconds to win the round. If tied, the next correct catch wins. Points reset each round. Win two rounds to take the match. Sound controls the instrumental track and effects. Supported devices also have a separate haptics switch.
 
 Devices on the same Wi-Fi can open **http://HOST-IP:8765** using the host computer’s local network address. Devices on different networks should both open the same public HTTPS link.
 

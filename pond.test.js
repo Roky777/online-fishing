@@ -20,6 +20,8 @@ test('the server uses the released angle and rejects invalid directions',()=>{
   const angle=pond.aim(120,280);
   assert.equal(pond.cast(game,0,2,angle),true);
   assert.equal(game.players[0].cast.angle,angle);
+  pond.update(game,1/60);
+  assert.equal(game.players[0].cast.length,pond.rest);
   assert.equal(pond.cast(game,0,3,0),false);
   assert.equal(pond.aim(-500,1),-pond.maxAngle);
 });
@@ -46,6 +48,8 @@ test('a wrong letter cannot be boosted and briefly locks out the next cast',()=>
   assert.equal(pond.boost(game,0,1),false);
   pond.update(game,1/60);
   assert.equal(player.index,0);
+  assert.equal(player.points,-5);
+  assert.equal(player.event.delta,-5);
   assert.equal(pond.cast(game,0,2),false);
   game.t=player.cooldown;
   assert.equal(pond.cast(game,0,3),true);
@@ -55,6 +59,8 @@ test('the clock awards a lead or sends a tie to the next correct catch',()=>{
   const game=duel();
   game.t=pond.roundTime;
   game.players[1].index=1;
+  game.players[1].points=0;
+  game.players[0].points=-5;
   pond.update(game,1/60);
   assert.equal(game.winner,1);
   assert.equal(game.phase,'round');
@@ -65,6 +71,8 @@ test('the clock awards a lead or sends a tie to the next correct catch',()=>{
   tied.players[0].cast={seq:1,fish:{letter:'f'},bite:tied.t-1,length:pond.rest+1,angle:0,down:false};
   pond.update(tied,1/60);
   assert.equal(tied.winner,0);
+  assert.equal(tied.players[0].points,10);
+  assert.equal(tied.players[0].event.delta,10);
   assert.equal(tied.phase,'round');
 });
 
@@ -77,9 +85,9 @@ test('the earlier hook takes a contested fish even when both reach it in the sam
   const x=640;
   const distance=(x-pond.tips[0])/Math.sin(angle);
   const {y}=pond.hook(0,angle,distance);
-  game.fish=[{id:0,x,y,depth:y,letter:'s',kind:0,speed:0,direction:1,spawnAt:0}];
-  game.players[0].cast={angle,length:distance-40,down:true,fish:null,at:0};
-  game.players[1].cast={angle:-angle,length:distance-35,down:true,fish:null,at:0};
+  game.fish=[{id:0,x,y,depth:y,lane:0,letter:'s',kind:0,speed:0,direction:1,spawnAt:0}];
+  game.players[0].cast={angle,length:distance-40,down:true,fish:null,at:-pond.castDelay};
+  game.players[1].cast={angle:-angle,length:distance-35,down:true,fish:null,at:-pond.castDelay};
   pond.update(game,1/60);
   assert.equal(game.players[0].cast.fish,null);
   assert.equal(game.players[1].cast.fish.letter,'s');

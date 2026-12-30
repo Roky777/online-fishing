@@ -11,7 +11,8 @@ const files = new Map([
   ['/','index.html'],['/index.html','index.html'],['/battle.css','battle.css'],
   ['/battle.js','battle.js'],['/pond.js','pond.js'],['/lake-sound.js','lake-sound.js'],
   ['/fishing-sea.webp','fishing-sea.webp'],['/fishing-parts.webp','fishing-parts.webp'],
-  ['/pilots.webp','pilots.webp'],['/arena.webp','arena.webp'],
+  ['/pilots.webp','pilots.webp'],['/pilots-hd.webp','pilots-hd.webp'],['/arena.webp','arena.webp'],
+  ['/throw.webp','throw.webp'],
   ['/arena.mp3','arena.mp3'],['/water.js','water.js']
 ]);
 const types = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg'};
@@ -162,12 +163,12 @@ sockets.on('connection',socket=>{
 
 function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
-    arena:true,manualAim:true,overtime:room.overtime,
+    arena:true,manualAim:true,castDelay:pond.castDelay,overtime:room.overtime,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
     fish:room.fish.filter(f=>f.spawnAt<=room.t).map(({id,letter,x,y,kind,direction,speed})=>
       ({id,letter,x:Math.round(x),y:Math.round(y),kind,direction,speed})),
-    players:room.players.map(({ready,socket,until,wins,index,cast,event,streak,cooldown})=>
-      ({ready,online:!!socket,until,wins,index,cast,event,streak,cooldown}))};
+    players:room.players.map(({ready,socket,until,wins,index,cast,event,streak,cooldown,points})=>
+      ({ready,online:!!socket,until,wins,index,cast,event,streak,cooldown,points}))};
 }
 
 let last=performance.now();
