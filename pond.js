@@ -29,7 +29,13 @@ function spawnFish(match) {
     {id:13,kind:4,x:944,y:565,speed:69,direction:-1,lo:735,hi:1040}
   ];
   for (const animal of match.hazards) {
-    animal.depth=animal.y;
+    animal.depth=animal.y+(Math.random()-.5)*30;
+    animal.y=animal.depth;
+    animal.x=animal.lo+(animal.hi-animal.lo)*(.1+.8*Math.random());
+    animal.speed*=.85+Math.random()*.65;
+    animal.direction=Math.random()<.5?1:-1;
+    animal.turnIn=1.3+Math.random()*2.8;
+    animal.phase=Math.random()*Math.PI*2;
     if (direction<0) {
       animal.x=1280-animal.x;
       animal.direction*=-1;
@@ -49,6 +55,7 @@ function startRound(match) {
   match.foul=null;
   for(const p of match.players) {
     p.wins=0;
+    p.angle=0;
     p.cast=null;
     p.event=null;
   }
@@ -136,12 +143,16 @@ function swim(match,dt) {
 function swimHazards(match,dt) {
   for (const animal of match.hazards) {
     animal.old={x:animal.x,y:animal.y};
+    animal.turnIn-=dt;
     animal.x+=animal.direction*animal.speed*dt;
-    if (animal.x<animal.lo || animal.x>animal.hi) {
+    if (animal.x<animal.lo || animal.x>animal.hi || animal.turnIn<=0) {
       animal.direction*=-1;
       animal.x=Math.max(animal.lo,Math.min(animal.hi,animal.x));
+      animal.turnIn=1.5+Math.random()*3;
+      animal.speed=(animal.kind<3?105:65)*(.8+.8*Math.random());
     }
-    animal.y=animal.depth+Math.sin(match.t*2+animal.id)*9;
+    animal.phase+=dt*(animal.kind<3?1.8:2.3);
+    animal.y=animal.depth+Math.sin(animal.phase)*20;
   }
 }
 
@@ -191,6 +202,7 @@ function checkHazards(match,paths) {
 function update(match,dt) {
   if (match.players.length!==2 || match.players.some(p=>!p.socket)) return;
   if (match.phase==='countdown' || match.phase==='round') {
+    if (match.phase==='countdown') swimHazards(match,dt);
     match.left-=dt;
     if (match.left<=0) {
       if (match.phase==='round') {
@@ -201,7 +213,10 @@ function update(match,dt) {
         spawnFish(match);
         match.left=3;
         match.phase='countdown';
-        for (const player of match.players) player.event=null;
+        for (const player of match.players) {
+          player.event=null;
+          player.angle=0;
+        }
       } else {
         match.phase='play';
         match.left=0;

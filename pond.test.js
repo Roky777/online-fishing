@@ -112,7 +112,7 @@ test('early pull works once and a third landing wins the match',()=>{
 test('hooking a bystander gives the rival one point and clears the casts',()=>{
   for (const kind of [1,2,3,4]) {
     const game=duel();
-    game.hazards=[{id:10,kind,x:407,y:340,depth:340,speed:0,direction:1,lo:200,hi:760}];
+    game.hazards=[{id:10,kind,x:407,y:340,depth:340,speed:0,direction:1,lo:200,hi:760,phase:0,turnIn:5}];
     assert(pond.cast(game,0,1,0));
     for(let i=0;i<40;i++) pond.update(game,1/60);
     assert.equal(game.foul.seat,0);
@@ -121,6 +121,17 @@ test('hooking a bystander gives the rival one point and clears the casts',()=>{
     assert.equal(game.players[0].wins,0);
     assert.equal(game.players[0].cast,null);
   }
+});
+
+test('bystanders move during the countdown but the target stays ready for both players',()=>{
+  const game=duel();
+  pond.startRound(game);
+  const initial=game.hazards.map(a=>a.x);
+  for(let frame=0;frame<30;frame++) pond.update(game,1/60);
+  assert.equal(game.phase,'countdown');
+  assert.equal(game.fish[0].x,640);
+  assert.notDeepEqual(game.hazards.map(a=>a.x),initial);
+  assert.equal(pond.cast(game,0,1,.4),false);
 });
 
 test('an absent opponent freezes the pond clock and keeps the hooks in place',()=>{

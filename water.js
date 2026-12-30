@@ -25,15 +25,19 @@ function createWater() {
         float t=clock;
         float depth=1.-p.y;
         float wave=sin(p.x*35.+t*1.8)+sin(p.x*61.-t*1.4);
-        float ripple=sin(p.x*59.+depth*127.+wave+t*2.);
-        float glint=pow(max(0.,ripple),5.) * exp(-depth*9.);
-        float ray=sin(p.x*19.+depth*4.+t*.6+wave*.14);
-        float light=pow(max(0.,ray),3.)*(1.-depth)*.1;
-        float caustic=sin(p.x*49.+depth*33.+t+wave)*sin(p.x*39.-depth*25.-t);
-        float sparkle=smoothstep(.78,1.,caustic)*.11;
-        float reflection=exp(-abs(p.x-.5)*14.)*glint;
-        gl_FragColor=vec4(mix(vec3(.78,1.,1.),vec3(1.,.78,.35),min(1.,reflection*2.)),
-          light+sparkle+glint*.18+reflection*.65);
+        float surge=sin(p.x*18.+t*.56+depth*11.);
+        float ripple=sin(p.x*46.+depth*120.+wave*.7+surge*1.7+t*2.);
+        float glint=pow(max(0.,ripple),6.)*exp(-depth*6.);
+        float ray=sin(p.x*18.+depth*6.+t*.6+wave*.14);
+        float light=pow(max(0.,ray),3.)*(1.-depth)*.14;
+        float c1=sin(p.x*45.+depth*37.+t+wave+sin(depth*26.+t*.41)*1.6);
+        float c2=sin(p.x*36.-depth*29.-t+surge+sin(p.x*21.+depth*18.+t*.55)*1.3);
+        float caustic=1.-smoothstep(.025,.16,abs(c1+c2));
+        float sparkle=caustic*(.05+.04*surge);
+        float center=abs(p.x-.5+wave*.012);
+        float reflection=exp(-center*16.)*glint;
+        gl_FragColor=vec4(mix(vec3(.54,.95,1.),vec3(1.,.75,.39),min(1.,reflection*2.)),
+          light+sparkle+glint*.32+reflection*.72);
       }`]
   ];
   for (const [type,source] of sources) {

@@ -105,6 +105,15 @@ sockets.on('connection',socket=>{
     try { data=JSON.parse(raw); } catch { return; }
     if (!data || typeof data.type!=='string') return;
     const now=Date.now();
+    if (data.type==='aim') {
+      const room=socket.room;
+      if (room?.phase==='countdown' && Number.isFinite(data.angle) && Math.abs(data.angle)<=pond.maxAngle &&
+          (!socket.lastAim || now-socket.lastAim>=45)) {
+        room.players[socket.seat].angle=data.angle;
+        socket.lastAim=now;
+      }
+      return;
+    }
     if (socket.lastMessage && now-socket.lastMessage<28) return;
     socket.lastMessage=now;
     const room=socket.room;
@@ -167,9 +176,10 @@ function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
     arena:true,manualAim:true,duel:true,chain:true,single:true,castDelay:pond.castDelay,collision:room.collision,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
-    fish:room.fish,hazards:room.hazards,foul:room.foul,
-    players:room.players.map(({ready,socket,until,wins,cast,event})=>
-      ({ready,online:!!socket,until,wins,cast,event}))};
+    fish:room.fish,foul:room.foul,
+    hazards:room.hazards?.map(({id,kind,x,y,direction,speed})=>({id,kind,x,y,direction,speed})),
+    players:room.players.map(({ready,socket,until,wins,cast,event,angle})=>
+      ({ready,online:!!socket,until,wins,cast,event,angle}))};
 }
 
 let last=performance.now();
