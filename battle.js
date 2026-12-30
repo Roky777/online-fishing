@@ -296,7 +296,7 @@ function connect(request) {
 function acceptState(data) {
       const points=data.players.map(player=>player.wins);
       const matchPoint=points.some(wins=>wins===pond.goal-1);
-      lakeSound.tempo(data.phase==='finished'?1:matchPoint?1.25:data.phase==='play'?1.17:1.08);
+      lakeSound.tempo(matchPoint && data.phase==='play'?1.05:1);
       if (data.phase!==state?.phase || cpuMatch) {
         phaseAt=performance.now();
         if (data.phase==='countdown') {
@@ -344,7 +344,7 @@ function startCpuMatch() {
   cpuMatch={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,powers:true,castDelay:pond.castDelay,round:0,
     phase:cpuMatch?.phase,offset:cpuMatch?.offset??Math.floor(Math.random()*8),
     players:[0,1].map(()=>({socket:true,online:true,wins:0})),
-    last:performance.now(),carry:0,nextCast:1};
+    last:performance.now(),carry:0,nextCast:1,aimError:0};
   pond.startRound(cpuMatch);
   acceptState(cpuMatch);
   drawUi();
@@ -365,13 +365,13 @@ function advanceCpuMatch(now) {
     const playerCast=game.players[0].cast;
     if (playerCast?.fish && game.counterTarget!==playerCast.seq) {
       game.counterTarget=playerCast.seq;
-      game.counterAt=game.t+.22+Math.random()*.42;
+      game.counterAt=Math.random()<.38 ? game.t+.55+Math.random()*.45 : Infinity;
     }
     if (playerCast?.fish && game.t>=game.counterAt && !rival.spent && !rival.cast) {
       pond.strike(game,1,playerCast.seq);
     }
     if (game.storm?.seat===0 && !game.storm.result && rival.cast?.down &&
-        game.t-game.storm.at>.24 && rival.cast.length>pond.rest) {
+        game.t-game.storm.at>.46 && rival.cast.length>pond.rest) {
       pond.pull(game,1,rival.cast.seq);
     }
     if (rival.cast?.fish && game.t-rival.cast.bite>game.reaction) {
@@ -381,7 +381,7 @@ function advanceCpuMatch(now) {
       const target=game.fish[0];
       if (target) {
         const travel=pond.castDelay+(target.y-pond.tipY)/pond.dropSpeed;
-        const dx=target.x+target.speed*target.direction*travel-pond.tips[1]+Math.sin(game.t*3)*36;
+        const dx=target.x+target.speed*target.direction*travel-pond.tips[1]+game.aimError;
         const angle=pond.aim(dx,target.y-pond.tipY);
         const blocked=game.hazards.some(animal=>{
           if (animal.y>target.y+32) return false;
@@ -391,23 +391,25 @@ function advanceCpuMatch(now) {
         });
         if (blocked) {
           game.aimTarget=undefined;
-          game.nextCast=game.t+.24;
+          game.nextCast=game.t+.45;
         } else if (game.aimTarget===undefined) {
           game.aimTarget=angle;
-          game.nextCast=game.t+.18+Math.random()*.19;
+          game.nextCast=game.t+.32+Math.random()*.35;
         } else {
-          game.reaction=.36+Math.random()*.53;
+          game.reaction=Math.random()<.48 ? .48+Math.random()*.48 : Infinity;
           pond.cast(game,1,game.t,angle*.72+game.aimTarget*.28);
           game.aimTarget=undefined;
+          game.aimError=(Math.random()-.5)*290;
         }
       }
-      if (rival.cast || !target) game.nextCast=game.t+.42+Math.random()*.39;
+      if (rival.cast || !target) game.nextCast=game.t+1.25+Math.random()*.8;
     }
     const phase=game.phase;
     pond.update(game,1/60);
     if (phase!==game.phase) {
       game.aimTarget=undefined;
-      game.nextCast=game.t+.32+Math.random()*.5;
+      game.aimError=(Math.random()-.5)*290;
+      game.nextCast=game.t+1.15+Math.random()*.65;
       acceptState(game);
     }
     game.carry-=1/60;
@@ -1806,7 +1808,7 @@ function frame(now) {
   if (drag && !drag.moved) {
     const phase=Math.asin(drag.angle/pond.maxAngle);
     const direction=seat===0?1:-1;
-    aimAngle=pond.maxAngle*Math.sin(phase+direction*(now-drag.start)*.002);
+    aimAngle=pond.maxAngle*Math.sin(phase+direction*(now-drag.start)*.00135);
   }
   if (state?.single && state.phase==='countdown' && !cpuMatch && now-lastAim>65 && sentAngle!==aimAngle) {
     lastAim=now;

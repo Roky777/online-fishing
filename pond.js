@@ -3,14 +3,14 @@
 const tips = [407,873];
 const tipY = 235;
 const rest = 38;
-const dropSpeed = 890;
-const castDelay = .12;
-const reelSpeed = 1280;
+const dropSpeed = 690;
+const castDelay = .15;
+const reelSpeed = 980;
 const maxAngle = .74;
 const goal = 3;
 const letters = 'fishwave';
-const tug = {open:.32, close:.78, end:1.02, slow:110, steady:740, fast:1550};
-const stormTime=.42;
+const tug = {open:.24, close:1.02, end:1.25, slow:88, steady:630, fast:1250};
+const stormTime=.62;
 
 function pace(match) {
   const storm=match?.storm;
@@ -81,7 +81,7 @@ function spawnFish(match) {
   const depths=[511,554,486];
   const depth=depths[match.round%depths.length];
   match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:depth,depth,
-    speed:146+Math.min(4,match.round)*21,spawnAt:match.t}];
+    speed:102+Math.min(4,match.round)*12,spawnAt:match.t}];
   match.hazards=[
     {id:10,kind:1,y:359,speed:116,lo:198,hi:760},
     {id:11,kind:2,y:432,speed:96,lo:540,hi:1070},
@@ -92,7 +92,7 @@ function spawnFish(match) {
     animal.depth=animal.y+(Math.random()-.5)*24;
     animal.y=animal.depth;
     animal.x=animal.lo+(animal.hi-animal.lo)*(.1+.8*Math.random());
-    animal.speed*=.85+Math.random()*.65;
+    animal.speed*=.62+Math.random()*.42;
     animal.direction=Math.random()<.5?1:-1;
     animal.turnIn=1.3+Math.random()*2.8;
     animal.phase=Math.random()*Math.PI*2;
@@ -230,7 +230,7 @@ function swimHazards(match,dt) {
       animal.direction*=-1;
       animal.x=Math.max(lo,Math.min(hi,animal.x));
       animal.turnIn=1.5+Math.random()*3;
-      animal.speed=(animal.kind<3?105:65)*(.8+.8*Math.random());
+      animal.speed=(animal.kind<3?105:65)*(.62+.48*Math.random());
     }
     animal.phase+=dt*(animal.kind<3?1.8:2.3);
     const amplitude=animal.kind===1?13:animal.kind===2?17:18;
@@ -287,7 +287,7 @@ function update(match,dt) {
   if (match.phase==='countdown' || match.phase==='round') {
     if (match.phase==='countdown') swimHazards(match,dt);
     // Keep all three beats, but get back to the action faster after the first point.
-    const cadence=match.phase==='countdown' && match.round>0 ? 1.65 : 1;
+    const cadence=match.phase==='countdown' && match.round>0 ? 1.2 : 1;
     match.left-=dt*cadence;
     if (match.left<=0) {
       if (match.phase==='round') {
@@ -322,7 +322,7 @@ function update(match,dt) {
     c.length=Math.max(rest,c.length+dt*(c.down?dropSpeed:-reelRate(c,match.t)));
     const next=hook(seat,c.angle,c.length);
     if (next.y>=647) c.down=false;
-    const hit=fish?contact(prev,next,previousFish,fish,55,42):Infinity;
+    const hit=fish?contact(prev,next,previousFish,fish,63,47):Infinity;
     return {cast:c,prev,next,hit};
   });
   const [a,b]=paths;

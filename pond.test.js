@@ -24,7 +24,7 @@ test('a tornado slows the duel, frees the same fish, and briefly locks the rival
   for(let i=0;i<18;i++) pond.update(game,1/60);
   assert(game.t<.2);
   assert.equal(rival.cast.fish,fish);
-  for(let i=0;i<30;i++) pond.update(game,1/60);
+  for(let i=0;i<42;i++) pond.update(game,1/60);
   assert.equal(game.storm.result,'freed');
   assert.equal(game.fish[0],fish);
   assert.equal(rival.wins,0);
@@ -86,7 +86,7 @@ test('one letter and one fish remain in play until a boat lands it',()=>{
   for (const digit of [3,2,1]) {
     assert.equal(Math.ceil(game.left),digit);
     assert.equal(pond.cast(game,0,2,0),false);
-    for(let i=0;i<36;i++) pond.update(game,1/60);
+    for(let i=0;i<50;i++) pond.update(game,1/60);
   }
   for(let i=0;i<2;i++) pond.update(game,1/60);
   assert.equal(game.phase,'play');
@@ -214,7 +214,7 @@ test('early pulls slip and late network reports have bounded timing compensation
   game.players[0].cast={seq:2,fish,bite:0};
   assert.equal(pond.reel(game,0,2,.76),true);
   assert.equal(game.players[0].cast.yank.good,true);
-  game.t=1.3;
+  game.t=pond.tug.end+.2;
   game.players[0].cast={seq:3,fish,bite:0};
   assert.equal(pond.reel(game,0,3,.55),false);
   assert.equal(pond.reelRate(game.players[0].cast,game.t),pond.tug.steady);
