@@ -65,9 +65,27 @@ test('a second tap turns the hook around early and ignores stale commands',()=>{
   assert.equal(pond.pull(game,0,6),false);
   assert.equal(pond.pull(game,0,7),true);
   assert.equal(pond.pull(game,0,7),false);
+  const before=player.cast.length;
+  pond.update(game,1/60);
+  assert(player.cast.length<before);
   land(game);
   assert.equal(player.points,10);
   assert(game.t<.6);
+});
+
+test('an automatic return keeps moving through a catch on the way up',()=>{
+  const game=duel();
+  launch(game,[['h',0]]);
+  const player=game.players[0];
+  player.cast.down=false;
+  player.cast.length=130;
+  pond.update(game,1/60);
+  assert.equal(player.cast.catch.length,1);
+  const before=player.cast.length;
+  pond.update(game,1/60);
+  assert(player.cast.length<before);
+  land(game);
+  assert.equal(player.points,10);
 });
 
 test('a wrong-only cast loses five points once and can immediately cast again',()=>{
@@ -118,7 +136,7 @@ test('the earlier hook takes a contested fish even when both reach it in the sam
   assert.equal(game.players[0].cast.contested,true);
   const length=game.players[1].cast.length;
   pond.update(game,1/60);
-  assert.equal(game.players[1].cast.length,length);
+  assert(game.players[1].cast.length>length);
   assert.equal(pond.pull(game,1,2),true);
   for (let i=0;i<8;i++) pond.update(game,1/60);
   assert(game.players[1].cast.length<length);

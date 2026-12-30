@@ -6,7 +6,6 @@ const rest = 38;
 const dropSpeed = 780;
 const castDelay = .15;
 const reelSpeed = 1120;
-const bitePause = .055;
 const roundTime = 45;
 const maxAngle = .74;
 const correctPoints = 10;
@@ -152,7 +151,6 @@ function update(match,dt) {
     if (c.down && match.t-c.at<castDelay) return;
     const oldLength=c.length;
     const prev=hook(seat,c.angle,oldLength);
-    if (match.t-c.bite<bitePause) return;
     const speed=c.down ? dropSpeed : -reelSpeed;
     c.length=Math.max(rest,oldLength+dt*speed);
     const next=hook(seat,c.angle,c.length);
@@ -219,5 +217,5 @@ function update(match,dt) {
   }
 }
 
-const pond = {tips,tipY,rest,dropSpeed,castDelay,reelSpeed,bitePause,roundTime,maxAngle,aim,hook,startRound,cast,pull,update,slot};
+const pond = {tips,tipY,rest,dropSpeed,castDelay,reelSpeed,roundTime,maxAngle,aim,hook,startRound,cast,pull,update,slot};
 if (typeof module!=='undefined') module.exports=pond;

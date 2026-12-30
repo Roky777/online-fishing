@@ -3,9 +3,9 @@
 // Draw only the water. The fish, lettering and controls stay at full resolution.
 function createWater() {
   const surface=document.createElement('canvas');
-  surface.width=640;
-  surface.height=236;
-  const gl=surface.getContext('webgl',{antialias:false,depth:false,premultipliedAlpha:false});
+  surface.width=320;
+  surface.height=118;
+  const gl=surface.getContext('webgl',{antialias:false,depth:false,premultipliedAlpha:false,preserveDrawingBuffer:true});
   if (!gl) return null;
   const program=gl.createProgram();
   const sources=[
@@ -54,11 +54,15 @@ function createWater() {
   gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
   const clock=gl.getUniformLocation(program,'clock');
   let lost=false;
+  let last=-1;
   surface.addEventListener('webglcontextlost',()=>{ lost=true; });
   return (ctx,time)=>{
     if (lost || gl.isContextLost()) return false;
-    gl.uniform1f(clock,time%314.159);
-    gl.drawArrays(gl.TRIANGLES,0,3);
+    if (time-last>=1/24) {
+      last=time;
+      gl.uniform1f(clock,time%314.159);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    }
     ctx.drawImage(surface,0,248,1280,472);
     return true;
   };

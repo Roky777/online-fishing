@@ -41,6 +41,8 @@ let socket,seat,room,token,state,pending,intent,retryTimer,quickMatch,leaveId=0,
 let uiKey='',receivedAt=0,phaseAt=0,queued=false,connecting=false;
 let heardCast=null,heardBite=null,heardCatch=null,reelBeat=0,nextWash=0;
 const displayedFish=new Map();
+const lines=[null,null];
+let pulling=null;
 const lineColors=['#1f64b2','#a62d64'];
 const initials=['Blue','Pink'];
 const boats=[289,991];
@@ -96,6 +98,8 @@ function showLobby(text='') {
 }
 
 function leave(text) {
+  pulling=null;
+  lines.fill(null);
   practice=null;
   leaveId++;
   clearTimeout(retryTimer);
@@ -174,6 +178,8 @@ function acceptState(data) {
         }
       }
       if (data.round!==state?.round || data.phase==='countdown'&&(practice || state?.phase!=='countdown')) {
+        lines.fill(null);
+        pulling=null;
         drag=null;
         aimAngle=0;
         displayedFish.clear();
@@ -181,6 +187,7 @@ function acceptState(data) {
         nextWash=0;
       }
       state=data;
+      if (state.players[seat]?.cast?.seq!==pulling || !state.players[seat]?.cast?.down) pulling=null;
       if (state.players[seat]?.cast?.seq!==boostedCast) boostedCast=null;
       if (state.players[seat]?.cast?.seq===pending?.seq) pending=null;
       receivedAt=performance.now();
@@ -276,7 +283,7 @@ function drawUi() {
   castButton.hidden=state?.phase!=='play'||pause||connecting;
   const player=state?.players[seat];
   const boost=!!canBoost(player);
-  const pull=state?.chain && player?.cast?.down && player.cast.length>pond.rest;
+  const pull=state?.chain && player?.cast?.down && player.cast.length>pond.rest && pulling!==player.cast.seq;
   castButton.disabled=!!(pending||player?.cast&&!boost&&!pull);
   castButton.classList.toggle('reel',!!pull);
   castButton.classList.toggle('boost',boost);
@@ -368,6 +375,8 @@ function tryCast() {
   }
   if (player?.cast) {
     if (state.chain && player.cast.down && send({type:'pull',seq:player.cast.seq})) {
+      pulling=player.cast.seq;
+      drawUi();
       pulse(15);
       lakeSound.play('boost');
     }
@@ -443,7 +452,7 @@ document.addEventListener('keydown',event=>{
 });
 
 function visualTime() {
-  if (practice) return practice.t;
+  if (practice) return practice.t+practice.carry;
   const offset=state?.phase==='play' && !connecting && state.players.every(p=>p.online)?
     Math.min(.1,(performance.now()-receivedAt)/1000):0;
   return (state?.t||0)+offset;
@@ -575,8 +584,7 @@ function syncCatchSound(clock) {
       lakeSound.play('bite',cast.catch?.length||1);
       pulse(22);
     }
-    if (!cast.down && state.phase==='play' && clock>=reelBeat &&
-        (!cast.bite || clock-cast.bite>=pond.bitePause)) {
+    if (!cast.down && state.phase==='play' && clock>=reelBeat) {
       reelBeat=clock+.075;
       lakeSound.play('reel',cast.catch?.length?1:.59);
     }
@@ -654,6 +662,40 @@ function ripple(x,y,age,color) {
   ctx.restore();
 }
 
+// Keep the rendered line continuous across snapshots. Only the server awards catches.
+function lineLength(index,cast,local,clock,angle) {
+  const shot=cast||local;
+  if (!shot) {
+    lines[index]=null;
+    return pond.rest;
+  }
+  const start=shot.at+(state?.castDelay||0);
+  const limit=(647-pond.tipY)/Math.cos(angle);
+  const down=cast ? cast.down && !(index===seat && pulling===cast.seq) : true;
+  const speed=down?pond.dropSpeed:-pond.reelSpeed;
+  const source=cast?cast.length:pond.rest;
+  const origin=cast?Math.max(state.t,start):start;
+  const target=Math.max(pond.rest,Math.min(limit,source+Math.max(0,clock-origin)*speed));
+  const previous=lines[index];
+  const now=performance.now();
+  if (!previous || previous.seq!==shot.seq) {
+    lines[index]={seq:shot.seq,now,length:target};
+    return target;
+  }
+  if (connecting || state.players.some(player=>!player.online)) {
+    previous.now=now;
+    return previous.length;
+  }
+  const dt=Math.min(.1,Math.max(0,(now-previous.now)/1000),Math.max(0,clock-start));
+  const predicted=previous.length+speed*dt;
+  const correction=(target-predicted)*(1-Math.exp(-dt*12));
+  const maxCorrection=Math.abs(speed)*dt*.35;
+  const adjusted=predicted+Math.max(-maxCorrection,Math.min(maxCorrection,correction));
+  const length=Math.max(pond.rest,Math.min(limit,adjusted));
+  lines[index]={seq:shot.seq,now,length};
+  return length;
+}
+
 function paintBoat(index,t,clock) {
   const p=state?.players[index];
   const direction=index?-1:1;
@@ -676,10 +718,7 @@ function paintBoat(index,t,clock) {
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
   const idleAngle=state?.manualAim?(index===seat?aimAngle:0):legacySwing(clock,index);
   const angle=cast?.angle ?? local?.angle ?? idleAngle;
-  const pausedBite=cast?.bite && clock-cast.bite<pond.bitePause;
-  const projected=cast ? cast.length+Math.max(0,clock-Math.max(state.t,cast.at+delay))*(pausedBite?0:cast.down?pond.dropSpeed:-pond.reelSpeed) : null;
-  const length=projected===null ? (local?pond.rest+Math.min(.55,flight)*pond.dropSpeed:pond.rest) :
-    Math.max(pond.rest,projected);
+  const length=lineLength(index,cast,local,clock,angle);
   const active=!!(state?.word && state.phase!=='finished');
   const endpoint=pond.hook(index,angle,length);
   if (action && (holding || elapsed<delay)) {
@@ -707,9 +746,10 @@ function paintBoat(index,t,clock) {
       ctx.stroke();
     }
   }
-  if (!reduced && (cast||local) && !pausedBite) {
+  if (!reduced && (cast||local)) {
     const distance=cast?.boost?138:65;
-    const trail=pond.hook(index,angle,Math.max(pond.rest,length+(cast&&!cast.down?distance:-distance)));
+    const returning=cast && (!cast.down || index===seat && pulling===cast.seq);
+    const trail=pond.hook(index,angle,Math.max(pond.rest,length+(returning?distance:-distance)));
     const blur=ctx.createLinearGradient(trail.x,trail.y,endpoint.x,endpoint.y);
     blur.addColorStop(0,'#ffffff00');
     blur.addColorStop(1,cast?.boost?'#ffdf6d':'#e3ffffb0');
