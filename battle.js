@@ -32,7 +32,10 @@ const pilots=new Image();
 const throws=new Image();
 const reef=new Image();
 const creatures=new Image();
-const artwork=[[sea,'isles.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'sunfish.webp'],[creatures,'creatures.webp']];
+const trimArtwork=['deck-card','deck-card-compact','score-blue','score-rose','button-gold','button-gold-wide',
+  'button-blue','button-blue-small','button-teal','input-ivory'];
+const artwork=[[sea,'isles.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'sunfish.webp'],[creatures,'creatures.webp'],
+  ...trimArtwork.map(name=>[new Image(),`ui-art/${name}.webp`])];
 // Far palm in each 384-pixel Spark Toss frame, in the same order as the atlas.
 const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
@@ -916,6 +919,20 @@ function scoreMarker(index,wins) {
   return worldPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2);
 }
 
+function pulseScore(index,wins) {
+  if (reduced) return;
+  const card=score.querySelectorAll('.score')[index];
+  const pip=card?.querySelectorAll('.won')[wins-1];
+  const glow=index?'#ff98bcaa':'#82f1ffab';
+  card?.animate([
+    {filter:'drop-shadow(0 3px 3px #231d4466)'},
+    {filter:`drop-shadow(0 3px 3px #231d4466) drop-shadow(0 0 9px ${glow})`,offset:.28},
+    {filter:'drop-shadow(0 3px 3px #231d4466)'}
+  ],{duration:540,easing:'ease-out'});
+  pip?.animate([{transform:'scale(.85)'},{transform:'scale(1.35)'},{transform:'scale(1)'}],
+    {duration:340,easing:'ease-out'});
+}
+
 function syncFeedback(clock) {
   if (!state || connecting || document.hidden || state.players.some(p=>!p.online)) return;
   if (state.phase==='play' && clock>=nextWash) {
@@ -926,6 +943,7 @@ function syncFeedback(clock) {
   if (foul) feedbackOnce('foul',foul.at,foul.at,clock,at=>{
     effects.emit('foul',foul.x,foul.y,at);
     if (foul.seat!==null) effects.kick(foul.seat,at,1.3);
+    if (foul.seat!==null) pulseScore(1-foul.seat,state.players[1-foul.seat].wins);
     lakeSound.play('foul');
     pulse(foul.seat===seat?[55,36,42]:18);
   });
@@ -981,6 +999,7 @@ function syncFeedback(clock) {
       effects.emit('score',x,240,at+.34);
       effects.kick(index,at+.34,1.2);
       const marker=scoreMarker(index,player.wins);
+      pulseScore(index,player.wins);
       if (marker) effects.score(event.letter,x,229,marker,at);
     });
   }

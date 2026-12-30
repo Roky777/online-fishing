@@ -17,6 +17,11 @@ const files = new Map([
   ['/creatures.webp','creatures.webp'],['/sunfish.webp','sunfish.webp'],
   ['/arena.mp3','arena.mp3'],['/water.js','water.js'],['/lake-effects.js','lake-effects.js']
 ]);
+for (const name of ['deck-card','deck-card-compact','score-blue','score-rose','button-gold','button-gold-wide',
+    'button-blue','button-blue-small','button-teal','input-ivory']) {
+  const file=`ui-art/${name}.webp`;
+  files.set(`/${file}`,file);
+}
 const types = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg'};
 const cache = new Map();
 const server = http.createServer(async (req,res)=>{
