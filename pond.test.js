@@ -86,8 +86,9 @@ test('one letter and one fish remain in play until a boat lands it',()=>{
   for (const digit of [3,2,1]) {
     assert.equal(Math.ceil(game.left),digit);
     assert.equal(pond.cast(game,0,2,0),false);
-    for(let i=0;i<60;i++) pond.update(game,1/60);
+    for(let i=0;i<36;i++) pond.update(game,1/60);
   }
+  for(let i=0;i<2;i++) pond.update(game,1/60);
   assert.equal(game.phase,'play');
   assert.equal(pond.cast(game,0,2,0),true);
 });

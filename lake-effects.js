@@ -4,6 +4,8 @@ function createLakeEffects(ctx,reduced) {
   const sprays=[];
   const kicks=[null,null];
   let reward=null;
+  let burst=null;
+  const power={splash:.35,bite:.54,bump:.92,knot:.75,foul:.8,score:1};
   const blurFrame=document.createElement('canvas');
   blurFrame.width=480;
   blurFrame.height=270;
@@ -191,24 +193,33 @@ function createLakeEffects(ctx,reduced) {
       }
       ctx.restore();
     },
-    rush(age,viewport) {
+    accelerate(at,power) {
+      if (reduced) return;
+      if (burst && at-burst.at<.19 && burst.power>power) return;
+      burst={at,power};
+    },
+    rush(time,viewport) {
+      if (!burst) return;
+      const age=time-burst.at;
       if (age<0 || age>.38) return;
-      const strength=1-age/.38;
+      const strength=burst.power*(1-age/.38);
       const width=viewport.right-viewport.left;
       const height=viewport.bottom-viewport.top;
-      blurCtx.drawImage(ctx.canvas,0,0,blurFrame.width,blurFrame.height);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(viewport.left,viewport.top,width,height);
-      ctx.ellipse(640,365,470,285,0,0,Math.PI*2);
-      ctx.clip('evenodd');
-      ctx.translate(640,360);
-      for(let pass=1;pass<=4;pass++) {
-        const zoom=1+pass*.012*strength;
-        ctx.globalAlpha=.18*strength;
-        ctx.drawImage(blurFrame,-width*zoom/2,-height*zoom/2,width*zoom,height*zoom);
+      if (strength>.24) {
+        blurCtx.drawImage(ctx.canvas,0,0,blurFrame.width,blurFrame.height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(viewport.left,viewport.top,width,height);
+        ctx.ellipse(640,365,470,285,0,0,Math.PI*2);
+        ctx.clip('evenodd');
+        ctx.translate(640,360);
+        for(let pass=1;pass<=4;pass++) {
+          const zoom=1+pass*.012*strength;
+          ctx.globalAlpha=.18*strength;
+          ctx.drawImage(blurFrame,-width*zoom/2,-height*zoom/2,width*zoom,height*zoom);
+        }
+        ctx.restore();
       }
-      ctx.restore();
       ctx.save();
       ctx.translate(640,360);
       ctx.globalAlpha=.82*strength;
@@ -236,6 +247,7 @@ function createLakeEffects(ctx,reduced) {
     storm:stormFx,
     emit(type,x,y,at) {
       if (reduced) return;
+      if (type!=='score') this.accelerate(at,power[type]);
       if (sprays.length>=10) sprays.shift();
       sprays.push({type,x,y,at});
     },
@@ -257,6 +269,7 @@ function createLakeEffects(ctx,reduced) {
       if (!reduced) reward={letter,x,y,target,at:at+.33};
     },
     reset() {
+      burst=null;
       sprays.length=0;
       kicks.fill(null);
       reward=null;
@@ -312,6 +325,15 @@ function createLakeEffects(ctx,reduced) {
           const progress=u*u*(3-2*u);
           const px=x+(target.x-x)*progress;
           const py=y+(target.y-y)*progress-Math.sin(u*Math.PI)*45;
+          const trail=ctx.createLinearGradient(x,y,px,py);
+          trail.addColorStop(0,'#ffc14b00');
+          trail.addColorStop(1,'#fff5b2');
+          ctx.strokeStyle=trail;
+          ctx.lineWidth=9*(1-u);
+          ctx.beginPath();
+          ctx.moveTo(x,y);
+          ctx.quadraticCurveTo((px+x)/2,(y+py)/2-55,px,py);
+          ctx.stroke();
           ctx.translate(px,py);
           ctx.scale(1-progress*.64,1-progress*.64);
           ctx.fillStyle='#fff1bc';

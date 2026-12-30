@@ -306,6 +306,7 @@ function acceptState(data) {
         }
         if (data.phase==='play' && lastCount && data.single) {
           goAt=phaseAt;
+          effects.accelerate(goAt/1000,.94);
           lakeSound.play('go');
           pulse([28,35,60]);
           lastCount=0;
@@ -1016,6 +1017,7 @@ function syncFeedback(clock) {
       lakeSound.play(blocked?'block':'storm',1,1-storm.seat);
       effects.kick(1-storm.seat,at,blocked ? .6 : 2.4);
       effects.emit(blocked?'score':'splash',storm.x,storm.y,at);
+      effects.accelerate(at,1);
       pulse(blocked?25:[40,35,55,40,30]);
     });
   }
@@ -1061,6 +1063,7 @@ function syncFeedback(clock) {
     if (cast?.yank) feedbackOnce('reel'+index,cast.seq,cast.yank.at,clock,at=>{
       const point=pond.hook(index,cast.angle,cast.length);
       effects.emit(cast.yank.good?'bite':'splash',point.x,point.y,at);
+      if (cast.yank.good) effects.accelerate(at,1);
       effects.kick(index,at,cast.yank.good?1.35:.5);
       lakeSound.play(cast.yank.good?'tight':'slip',volume,index);
       if (index===seat) pulse(cast.yank.good?[23,26,44]:[27,42,14]);
@@ -1077,6 +1080,7 @@ function syncFeedback(clock) {
       if(index===seat) pulse(event.correct?[20,38,45]:65);
       if (!event.correct || !state.single) return;
       const x=boats[index]+(index?-1:1)*52;
+      effects.accelerate(at,1);
       effects.emit('score',x,240,at+.34);
       effects.kick(index,at+.34,1.2);
       const marker=scoreMarker(index,player.wins);
@@ -1679,6 +1683,7 @@ function paintCountdown(now,hideDigit) {
   if (counting && digit!==lastCount) {
     lastCount=digit;
     lakeSound.play('tick',digit);
+    effects.accelerate(now/1000,.22+(3-digit)*.12);
     pulse(digit===1?34:19);
   }
   if (hideDigit) return;
@@ -1686,6 +1691,25 @@ function paintCountdown(now,hideDigit) {
   const pop=reduced?0:Math.max(0,1-age*3.6);
   ctx.save();
   ctx.translate(640,345);
+  if (!reduced && pop>0) {
+    ctx.save();
+    ctx.rotate((1-pop)*.42);
+    for (let i=0;i<12;i++) {
+      ctx.rotate(Math.PI/6);
+      const distance=72+(1-pop)*44;
+      const gradient=ctx.createLinearGradient(distance,0,distance+64,0);
+      gradient.addColorStop(0,i%2?'#ffdd78':'#d5faff');
+      gradient.addColorStop(1,'#fff0');
+      ctx.fillStyle=gradient;
+      ctx.globalAlpha=pop*.8;
+      ctx.beginPath();
+      ctx.moveTo(distance,-3);
+      ctx.lineTo(distance+64,0);
+      ctx.lineTo(distance,3);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   ctx.scale(1+pop*.28,1+pop*.28);
   ctx.textAlign='center';
   ctx.textBaseline='middle';
@@ -1875,11 +1899,7 @@ function frame(now) {
     if (!swimmers.has(id)) displayedFish.delete(id);
   }
   for(const index of [0,1]) paintBoat(index,time,clock);
-  if (!reduced && state?.phase==='play') {
-    const boost=state.players.find(player=>player.cast?.boost);
-    if (boost) effects.rush(clock-boost.cast.yank.at,viewport);
-    else if (storm?.impact && storm.result!=='blocked') effects.rush(clock-storm.impact,viewport);
-  }
+  if (!reduced && !intro) effects.rush(time,viewport);
   paintCollision(clock);
   paintFoul();
   paintPoint();

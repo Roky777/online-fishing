@@ -3,9 +3,9 @@
 const tips = [407,873];
 const tipY = 235;
 const rest = 38;
-const dropSpeed = 780;
-const castDelay = .15;
-const reelSpeed = 1120;
+const dropSpeed = 890;
+const castDelay = .12;
+const reelSpeed = 1280;
 const maxAngle = .74;
 const goal = 3;
 const letters = 'fishwave';
@@ -81,7 +81,7 @@ function spawnFish(match) {
   const depths=[511,554,486];
   const depth=depths[match.round%depths.length];
   match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:depth,depth,
-    speed:132+Math.min(4,match.round)*19,spawnAt:match.t}];
+    speed:146+Math.min(4,match.round)*21,spawnAt:match.t}];
   match.hazards=[
     {id:10,kind:1,y:359,speed:116,lo:198,hi:760},
     {id:11,kind:2,y:432,speed:96,lo:540,hi:1070},
@@ -244,7 +244,7 @@ function award(match,seat) {
   player.wins++;
   match.winner=seat;
   match.phase=player.wins===goal?'finished':'round';
-  match.left=.95;
+  match.left=.84;
   for (const p of match.players) p.cast=null;
 }
 
@@ -276,7 +276,7 @@ function checkHazards(match,paths) {
   }
   if (tie) {
     match.phase='round';
-    match.left=.95;
+    match.left=.84;
     for (const p of match.players) p.cast=null;
   } else award(match,1-seat);
   return true;
@@ -286,7 +286,9 @@ function update(match,dt) {
   if (match.players.length!==2 || match.players.some(p=>!p.socket)) return;
   if (match.phase==='countdown' || match.phase==='round') {
     if (match.phase==='countdown') swimHazards(match,dt);
-    match.left-=dt;
+    // Keep all three beats, but get back to the action faster after the first point.
+    const cadence=match.phase==='countdown' && match.round>0 ? 1.65 : 1;
+    match.left-=dt*cadence;
     if (match.left<=0) {
       if (match.phase==='round') {
         match.round++;
