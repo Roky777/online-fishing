@@ -8,16 +8,32 @@ const castDelay = .15;
 const reelSpeed = 850;
 const bitePause = .115;
 const roundTime = 45;
-const boostWindow = .65;
 const maxAngle = .74;
 const correctPoints = 10;
 const wrongPoints = -5;
-function reelRate(c,time) {
-  if (c.boost) return 1450;
-  if (!c.fish) return reelSpeed;
-  return reelSpeed*Math.min(1,.48+Math.max(0,time-c.bite-bitePause)*1.85);
+const words = ['fish','wave','sail','pond','surf','star'];
+const wordBonus = 15;
+const fightLimit = 4;
+
+function slot(match,p,letter) {
+  return [...match.word].findIndex((value,i)=>value===letter && !p.letters[i]);
 }
-const words = ['fish','wave','shell'];
+
+function fight(c,round,dt,time) {
+  const age=time-c.bite;
+  const gold=c.fish.kind===2;
+  const calm=.82-round*.08-(gold ? .13 : c.fish.kind===1 ? .09 : 0);
+  const rush=gold ? .64 : c.fish.kind===1 ? .42 : .51;
+  const phase=age%(calm+rush);
+  c.surge=phase>=calm;
+  c.warning=!c.surge && phase>calm-.22;
+  const pressure=c.held?(c.surge ? 2.85 : .65):-1.75;
+  c.tension=Math.max(0,c.tension+pressure*dt);
+  const pull=c.held?(c.surge ? .24 : 1):c.surge ? -.09 : -.18;
+  c.progress=Math.max(0,c.progress+pull*dt/(gold ? 1.32 : 1.04));
+  c.length=rest+(c.initialLength-rest)*(1-Math.min(1,c.progress));
+  return c.tension>=1 || age>=fightLimit;
+}
 
 function aim(dx,dy) {
   return Math.max(-maxAngle,Math.min(maxAngle,Math.atan2(dx,Math.max(1,dy))));
@@ -32,10 +48,11 @@ function startRound(match) {
   match.t = 0;
   match.overtime = false;
   match.left = 3;
-  match.word = words[match.round];
+  match.word = words[(match.round+(match.offset||0))%words.length];
   match.fish = [];
   match.players.forEach(p=>{
     p.index=0;
+    p.letters=Array(match.word.length).fill(false);
     p.points=0;
     p.streak=0;
     p.cooldown=0;
@@ -43,14 +60,17 @@ function startRound(match) {
     p.event=null;
   });
   const letters = [...new Set(match.word)];
-  const pool = [...letters,...'mpckg'.split('').filter(letter=>!letters.includes(letter)).slice(0,2+match.round),...letters];
+  const distractors=[...'mpckg'].filter(letter=>!letters.includes(letter)).slice(0,2+match.round);
+  const pool = [...letters,...distractors,...letters];
   match.fish = pool.map((letter,id)=>{
     const lane = id%6;
     const depth=338+lane*(54+match.round*2);
     const right = (id+match.round+Math.floor(id/6))%2===0;
-    return {id,letter,lane,direction:right?1:-1,x:235+((id*287+match.round*177)%810),kind:id%3,
+    const kind=id===pool.length-1?2:id%2;
+    const start=id<6 ? 212+(id*137+match.round*123)%410 : 682+((id-6)*97+match.round*123)%390;
+    return {id,letter,lane,direction:right?1:-1,x:match.round%2?1280-start:start,kind,
       depth,y:depth,
-      speed:155+match.round*33+(id%4)*13,spawnAt:0};
+      speed:155+match.round*33+(id%4)*13+kind*22,spawnAt:0};
   });
 }
 
@@ -62,12 +82,10 @@ function cast(match,seat,seq,angle=0) {
   return true;
 }
 
-function boost(match,seat,seq) {
-  const p=match.players[seat];
-  const c=p.cast;
-  if (match.phase!=='play' || !c?.fish || c.seq!==seq || c.boost ||
-      match.t-c.bite>boostWindow || c.fish.letter!==match.word[p.index]) return false;
-  c.boost=true;
+function reel(match,seat,seq,held) {
+  const c=match.players[seat].cast;
+  if (match.phase!=='play' || !c?.fight || c.seq!==seq || typeof held!=='boolean') return false;
+  c.held=held;
   return true;
 }
 
@@ -134,9 +152,12 @@ function update(match,dt) {
     const second=match.fish[i+6];
     if (!second || first.spawnAt>match.t || second.spawnAt>match.t) continue;
     const distance=Math.abs(first.x-second.x);
-    if (distance>=105) continue;
+    if (distance>=120) continue;
     const left=first.x<second.x ? first : second;
     const right=left===first ? second : first;
+    const middle=(left.x+right.x)/2;
+    left.x=middle-60;
+    right.x=middle+60;
     left.direction=-1;
     right.direction=1;
   }
@@ -149,14 +170,15 @@ function update(match,dt) {
     const oldLength=c.length;
     const prev=hook(seat,c.angle,oldLength);
     if (c.fish && match.t-c.bite<bitePause) return;
-    // Keep the first shallow catches playable even on a slower connection.
-    if (c.fish && !c.boost && c.fish.letter===match.word[p.index] &&
-        match.t-c.bite<boostWindow && c.length<=rest+55) return;
-    const speed=c.down ? dropSpeed : -reelRate(c,match.t);
-    c.length=Math.max(rest,oldLength+dt*speed);
-    if (c.fish && !c.boost && c.fish.letter===match.word[p.index] && match.t-c.bite<boostWindow) {
-      c.length=Math.max(rest+55,c.length);
-    }
+    const speed=c.down ? dropSpeed : -reelSpeed;
+    if (c.fight) {
+      if (fight(c,match.round,dt,match.t)) {
+        p.event={...c.fish,escaped:true,at:match.t,angle:c.angle,length:c.length};
+        p.cast=null;
+        p.streak=0;
+        return;
+      }
+    } else c.length=Math.max(rest,oldLength+dt*speed);
     const next=hook(seat,c.angle,c.length);
     if (next.y>=647) c.down=false;
     if (!c.fish) {
@@ -166,10 +188,10 @@ function update(match,dt) {
         if (at!==Infinity) hits.push({at,seat,c,fish,length:oldLength+(c.length-oldLength)*at});
       }
     }
-    if (!c.down && c.length===rest) arrivals.push({p,seat,c,at:(oldLength-rest)/-speed});
+    if (!c.down && c.length===rest) arrivals.push({p,seat,c,at:c.fight?0:(oldLength-rest)/-speed});
   });
   hits.sort((a,b)=>a.at-b.at || a.c.at-b.c.at || (a.seat-b.seat)*(match.round%2? -1:1));
-  for (const {c,fish,length} of hits) {
+  for (const {c,fish,length,seat} of hits) {
     if (c.fish) continue;
     if (fish.spawnAt>match.t) {
       if (fish.claimedAt===match.t) c.contested=true;
@@ -179,10 +201,18 @@ function update(match,dt) {
     c.bite=match.t;
     c.length=length;
     c.down=false;
+    if (slot(match,match.players[seat],fish.letter)>=0) {
+      c.fight=true;
+      c.initialLength=length;
+      c.progress=0;
+      c.tension=0;
+      c.held=false;
+    }
     fish.claimedAt=match.t;
-    fish.spawnAt=match.t+.45;
+    fish.spawnAt=match.t+(fish.kind===2?3:.65);
     const edge=fish.depth>550 ? 290 : 124;
     fish.x=fish.direction>0 ? edge : 1280-edge;
+    if (fish.kind===2) fish.letter=match.word[(match.word.indexOf(fish.letter)+1)%match.word.length];
   }
   arrivals.sort((a,b)=>a.at-b.at);
   for (const {p,seat,c} of arrivals) {
@@ -192,20 +222,27 @@ function update(match,dt) {
       p.streak=0;
       continue;
     }
-    const correct=c.fish.letter===match.word[p.index];
-    const delta=correct?correctPoints:wrongPoints;
+    const index=slot(match,p,c.fish.letter);
+    const correct=index>=0;
+    const complete=correct && p.index===match.word.length-1;
+    const delta=correct?correctPoints*(c.fish.kind===2?2:1)+(complete?wordBonus:0):wrongPoints;
     p.points+=delta;
-    p.event={...c.fish,correct,delta,boost:!!c.boost,at:match.t,angle:c.angle};
+    p.event={...c.fish,correct,delta,complete,at:match.t,angle:c.angle};
     if (!correct) {
       p.streak=0;
       p.cooldown=match.t+.65;
       continue;
     }
     p.streak++;
+    p.letters[index]=true;
     p.index++;
-    if (match.overtime || p.index===match.word.length) return winRound(match,seat);
+    if (match.overtime) return winRound(match,seat);
+    if (complete) {
+      p.letters.fill(false);
+      p.index=0;
+    }
   }
 }
 
-const pond = {tips,tipY,rest,dropSpeed,castDelay,reelSpeed,reelRate,bitePause,roundTime,boostWindow,maxAngle,aim,hook,startRound,cast,boost,update};
+const pond = {tips,tipY,rest,dropSpeed,castDelay,reelSpeed,bitePause,roundTime,maxAngle,aim,hook,startRound,cast,reel,update,slot};
 if (typeof module!=='undefined') module.exports=pond;

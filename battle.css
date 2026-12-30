@@ -156,6 +156,28 @@ kbd { font:inherit; font-size:.63em; opacity:.75; }
   background:#ffeb87;
   box-shadow:0 0 18px #fffaaa;
 }
+#cast.reel {
+  background:linear-gradient(#bdfb88,#69d75e);
+  box-shadow:0 4px #256b51,0 0 18px #b5ff67;
+}
+#cast.reel.warning { background:#ffbd28; }
+#cast.reel.slack {
+  background:linear-gradient(#ff7066,#cf2944);
+  box-shadow:0 4px #822743,0 0 18px #ff6846;
+  color:#fff;
+}
+#cast.reel { white-space:nowrap; padding-inline:.6em; }
+.score {
+  background:#246189;
+  color:#fff;
+  box-shadow:0 4px #05244470;
+}
+.letters .caught { background:#72e8aa; color:#11483e; }
+.letters .pending { background:#fff7cf; color:#253c59; }
+.score.blue { border-color:#5adbff; }
+.score.rose { border-color:#ff84b2; }
+.round { background:#122b4c; border:2px solid #ffe38e; }
+#practice { background:#19736d; }
 #cast.boost {
   background:linear-gradient(90deg,#ffdf64 var(--charge,100%),#ff9355 0);
   outline:4px solid #ffffffba;

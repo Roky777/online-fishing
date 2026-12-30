@@ -26,26 +26,49 @@ test('the server uses the released angle and rejects invalid directions',()=>{
   assert.equal(pond.aim(-500,1),-pond.maxAngle);
 });
 
-test('a boost is valid once, only for the current correct bite and inside the reaction window',()=>{
-  const game=duel();
+function bite(game,letter='f',kind=0) {
   const player=game.players[0];
-  player.cast={seq:7,fish:{letter:'f'},bite:0,length:210,angle:0,down:false};
-  assert.equal(pond.boost(game,0,6),false);
-  game.t=pond.boostWindow+.01;
-  assert.equal(pond.boost(game,0,7),false);
-  game.t=.25;
-  assert.equal(pond.boost(game,0,7),true);
-  assert.equal(pond.boost(game,0,7),false);
-  pond.update(game,1/60);
-  assert(player.cast.length<210-pond.reelSpeed/60);
+  player.cast={seq:7,fish:{letter,kind},bite:0,length:210,initialLength:210,angle:0,down:false,
+    fight:true,progress:0,tension:0,held:false};
+  return player;
+}
+
+test('holding through a surge breaks the line without crediting a letter',()=>{
+  const game=duel();
+  const player=bite(game);
+  assert.equal(pond.reel(game,0,6,true),false);
+  assert.equal(pond.reel(game,0,7,true),true);
+  for(let i=0;i<90;i++) pond.update(game,1/60);
+  assert.equal(player.event.escaped,true);
+  assert.equal(player.points,0);
+  assert.equal(player.index,0);
 });
 
-test('a wrong letter cannot be boosted and briefly locks out the next cast',()=>{
+test('letting go on red lands a gold fish out of order and a full word pays a bonus',()=>{
+  const game=duel();
+  const player=bite(game,'s',2);
+  for(let i=0;i<240 && player.cast;i++) {
+    pond.reel(game,0,7,!player.cast.surge);
+    pond.update(game,1/60);
+  }
+  assert.equal(player.points,20);
+  assert.deepEqual(player.letters,[false,false,true,false]);
+  player.letters=[true,true,true,false];
+  player.index=3;
+  player.cast={seq:8,fish:{letter:'h',kind:0},bite:game.t-1,length:pond.rest+1,angle:0,down:false};
+  pond.update(game,1/60);
+  assert.equal(player.points,45);
+  assert.equal(player.event.complete,true);
+  assert.equal(player.index,0);
+  assert.equal(game.phase,'play');
+});
+
+test('a wrong letter costs points and briefly locks out the next cast',()=>{
   const game=duel();
   const player=game.players[0];
-  player.cast={seq:1,fish:{letter:'i'},bite:0,length:pond.rest+1,angle:0,down:false};
+  player.cast={seq:1,fish:{letter:'p'},bite:0,length:pond.rest+1,angle:0,down:false};
   game.t=.3;
-  assert.equal(pond.boost(game,0,1),false);
+  assert.equal(pond.reel(game,0,1,true),false);
   pond.update(game,1/60);
   assert.equal(player.index,0);
   assert.equal(player.points,-5);
@@ -86,8 +109,8 @@ test('the earlier hook takes a contested fish even when both reach it in the sam
   const distance=(x-pond.tips[0])/Math.sin(angle);
   const {y}=pond.hook(0,angle,distance);
   game.fish=[{id:0,x,y,depth:y,lane:0,letter:'s',kind:0,speed:0,direction:1,spawnAt:0}];
-  game.players[0].cast={angle,length:distance-40,down:true,fish:null,at:-pond.castDelay};
-  game.players[1].cast={angle:-angle,length:distance-35,down:true,fish:null,at:-pond.castDelay};
+  game.players[0].cast={seq:1,angle,length:distance-40,down:true,fish:null,at:-pond.castDelay};
+  game.players[1].cast={seq:2,angle:-angle,length:distance-35,down:true,fish:null,at:-pond.castDelay};
   pond.update(game,1/60);
   assert.equal(game.players[0].cast.fish,null);
   assert.equal(game.players[1].cast.fish.letter,'s');
@@ -96,6 +119,7 @@ test('the earlier hook takes a contested fish even when both reach it in the sam
   const length=game.players[1].cast.length;
   pond.update(game,1/60);
   assert.equal(game.players[1].cast.length,length);
+  assert.equal(pond.reel(game,1,2,true),true);
   for (let i=0;i<8;i++) pond.update(game,1/60);
   assert(game.players[1].cast.length<length);
 });
