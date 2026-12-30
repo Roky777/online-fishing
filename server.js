@@ -91,7 +91,6 @@ function leave(socket,expires=false) {
   socket.room=null;
   if (p.socket!==socket) return;
   p.socket=null;
-  if (p.cast?.fight) p.cast.held=false;
   p.until=expires ? Date.now()+grace : Date.now();
 }
 
@@ -125,7 +124,7 @@ sockets.on('connection',socket=>{
         const accepted=pond.cast(room,socket.seat,data.seq,data.angle);
         send(socket,{type:'cast',seq:data.seq,accepted});
       }
-      if (data.type==='reel' && room.players.every(p=>p.socket)) pond.reel(room,socket.seat,data.seq,data.held);
+      if (data.type==='pull' && room.players.every(p=>p.socket)) pond.pull(room,socket.seat,data.seq);
       return;
     }
     if (data.type==='hello') {
@@ -165,12 +164,12 @@ sockets.on('connection',socket=>{
 
 function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
-    arena:true,manualAim:true,duel:true,castDelay:pond.castDelay,overtime:room.overtime,
+    arena:true,manualAim:true,duel:true,chain:true,castDelay:pond.castDelay,overtime:room.overtime,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
     fish:room.fish.filter(f=>f.spawnAt<=room.t).map(({id,letter,x,y,kind,direction,speed})=>
       ({id,letter,x:Math.round(x),y:Math.round(y),kind,direction,speed})),
-    players:room.players.map(({ready,socket,until,wins,index,cast,event,streak,cooldown,points,letters})=>
-      ({ready,online:!!socket,until,wins,index,cast,event,streak,cooldown,points,letters}))};
+    players:room.players.map(({ready,socket,until,wins,index,cast,event,streak,points,letters})=>
+      ({ready,online:!!socket,until,wins,index,cast,event,streak,points,letters}))};
 }
 
 let last=performance.now();

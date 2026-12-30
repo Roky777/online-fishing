@@ -67,10 +67,6 @@ const lakeSound = (() => {
   }
   function play(cue,intensity=1) {
     if (!on || context?.state!=='running' || document.hidden) return;
-    if (cue==='warning') {
-      ping(380,560,.16,.09);
-      ping(620,860,.14,.12,.1);
-    }
     if (cue==='boost') {
       rustle({from:450,to:3600,volume:.23,duration:.22});
       ping(475,920,.14,.16);
@@ -91,11 +87,14 @@ const lakeSound = (() => {
     if (cue==='reel') rustle({from:2050,to:1250,volume:.105*intensity,duration:.033,band:1.4});
     if (cue==='bite') {
       rustle({from:800,to:420,volume:.25,duration:.123});
-      ping(205,310,.12,.12);
+      const pitch=260+intensity*130;
+      ping(pitch,pitch*1.4,.13,.15);
     }
     if (cue==='catch') {
       ping(640,605,.20,.24);
       ping(1020,945,.095,.18,.034);
+      if (intensity>=2) ping(1270,1260,.11,.21,.096);
+      if (intensity>=3) ping(1560,1525,.10,.3,.18);
     }
     if (cue==='round') {
       ping(520,511,.15,.30);

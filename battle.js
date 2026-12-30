@@ -21,7 +21,7 @@ const artwork=[[sea,'isles.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-h
 const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
 const vibration=document.querySelector('#vibrate');
-let boostedCast,heldPointer,practice,heardSurge;
+let boostedCast,practice;
 let drag,aimAngle=0;
 vibration.hidden=typeof navigator.vibrate!=='function';
 vibration.onclick=()=>{
@@ -67,7 +67,7 @@ function saveSeat() {
 function send(data) {
   if (practice) {
     if (data.type==='cast') return pond.cast(practice,0,data.seq,data.angle);
-    if (data.type==='reel') return pond.reel(practice,0,data.seq,data.held);
+    if (data.type==='pull') return pond.pull(practice,0,data.seq);
     if (data.type==='ready') startPractice();
     return true;
   }
@@ -97,7 +97,6 @@ function showLobby(text='') {
 
 function leave(text) {
   practice=null;
-  heldPointer=null;
   leaveId++;
   clearTimeout(retryTimer);
   send({type:'leave'});
@@ -156,7 +155,6 @@ function connect(request) {
   peer.onclose=()=>{
     if (id!==leaveId) return;
     pending=null;
-    heldPointer=null;
     deadline ??= Date.now()+30000;
     if (Date.now()>=deadline || (!token && (!onPages || queued))) {
       return leave('Connection lost. Tap Play Online to try again.');
@@ -183,7 +181,6 @@ function acceptState(data) {
         nextWash=0;
       }
       state=data;
-      if (!state.players[seat]?.cast?.fight || state.players.some(p=>!p.online)) heldPointer=null;
       if (state.players[seat]?.cast?.seq!==boostedCast) boostedCast=null;
       if (state.players[seat]?.cast?.seq===pending?.seq) pending=null;
       receivedAt=performance.now();
@@ -193,7 +190,7 @@ function startPractice() {
   lakeSound.wake();
   seat=0;
   room='practice';
-  practice={arena:true,manualAim:true,duel:true,castDelay:pond.castDelay,round:0,
+  practice={arena:true,manualAim:true,duel:true,chain:true,castDelay:pond.castDelay,round:0,
     offset:Math.floor(Math.random()*6),players:[0,1].map(()=>({socket:true,online:true,wins:0})),
     last:performance.now(),carry:0,nextCast:1};
   pond.startRound(practice);
@@ -220,7 +217,7 @@ function advancePractice(now) {
       game.nextCast=game.t+1.25;
     }
     const cast=rival.cast;
-    if (cast?.fight) cast.held=!cast.surge && game.t-cast.bite>.19;
+    if (cast?.down && cast.catch.length>=2) pond.pull(game,1,cast.seq);
     const phase=game.phase;
     pond.update(game,1/60);
     if (phase!==game.phase) {
@@ -230,7 +227,6 @@ function advancePractice(now) {
     game.carry-=1/60;
   }
   receivedAt=now;
-  if (!game.players[seat].cast?.fight) heldPointer=null;
   drawUi();
 }
 
@@ -280,20 +276,16 @@ function drawUi() {
   castButton.hidden=state?.phase!=='play'||pause||connecting;
   const player=state?.players[seat];
   const boost=!!canBoost(player);
-  const fight=player?.cast?.fight && player.cast;
-  const snag=player?.cooldown>state?.t;
-  castButton.disabled=!!(pending||snag||player?.cast&&!boost&&!fight);
-  castButton.classList.toggle('reel',!!fight);
-  castButton.classList.toggle('slack',!!fight?.surge);
-  castButton.classList.toggle('warning',!!fight?.warning);
+  const pull=state?.chain && player?.cast?.down && player.cast.length>pond.rest;
+  castButton.disabled=!!(pending||player?.cast&&!boost&&!pull);
+  castButton.classList.toggle('reel',!!pull);
   castButton.classList.toggle('boost',boost);
   if (castButton.hidden || castButton.disabled || boost) drag=null;
   castButton.classList.toggle('aiming',!!drag);
   let action=state?.manualAim?'Hold':'Cast';
   if (drag) action='Release';
-  if (snag) action='Snag!';
+  if (player?.cast) action=pull?'Pull!':'Reel';
   if (boost) action='Reel!';
-  if (fight) action=fight.surge?'Let go!':'Reel!';
   if (castButton.textContent!==action) castButton.textContent=action;
   score.hidden=!state?.word;
   const key=JSON.stringify([room,connecting,queued,state?.phase,state?.round,state?.word,state?.winner,state?.forfeit,
@@ -338,7 +330,8 @@ function drawUi() {
   }
   message.classList.toggle('duel',state.phase==='countdown');
   if (state.phase==='countdown') panel(String(Math.max(1,Math.ceil(state.left))),
-    state.duel?'Hold to aim, lift to cast. Hold Reel, let go on red!':
+    state.chain?'Hold to aim. Lift to cast. Tap again to pull early!':
+    state.duel?'Hold Reel, let go on red!':
     state.manualAim?'Hold to aim. Lift to cast. Tap Reel on a bite!':
     state.arena?'Tap Reel on a bite for a speed boost!':'Get ready to cast!');
   if (state.phase==='round') panel(state.winner===seat?'You win the round!':(practice?'CPU':initials[state.winner])+' wins the round!',state.players[seat].points+' – '+state.players[1-seat].points+' · Next round coming up');
@@ -373,7 +366,13 @@ function tryCast() {
     }
     return;
   }
-  if (player?.cast || player?.cooldown>state.t) return;
+  if (player?.cast) {
+    if (state.chain && player.cast.down && send({type:'pull',seq:player.cast.seq})) {
+      pulse(15);
+      lakeSound.play('boost');
+    }
+    return;
+  }
   const t=visualTime();
   const seq=++sequence;
   const angle=state.manualAim?aimAngle:legacySwing(t,seat);
@@ -405,14 +404,9 @@ function updateAim(event) {
 }
 
 function startAim(event) {
-  if (drag || heldPointer!==null || event.button!==0 || castButton.hidden || castButton.disabled) return;
+  if (drag || event.button!==0 || castButton.hidden || castButton.disabled) return;
   event.preventDefault();
-  if (state.players[seat].cast?.fight) {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    holdReel(event.pointerId);
-    return;
-  }
-  if (!state.manualAim || canBoost(state.players[seat])) return tryCast();
+  if (!state.manualAim || state.players[seat].cast) return tryCast();
   lakeSound.wake();
   const button=event.currentTarget===castButton;
   drag={id:event.pointerId,button,x:event.clientX,y:event.clientY,angle:aimAngle,start:performance.now()};
@@ -421,7 +415,6 @@ function startAim(event) {
 }
 
 function finishAim(event) {
-  if (heldPointer===event.pointerId) releaseReel();
   if (event.pointerId!==drag?.id) return;
   const release=event.type==='pointerup';
   if (release) updateAim(event);
@@ -435,27 +428,9 @@ for (const control of [canvas,castButton]) {
   control.onpointermove=event=>{ if (drag?.id===event.pointerId) updateAim(event); };
   control.onpointerup=control.onpointercancel=control.onlostpointercapture=finishAim;
 }
-function holdReel(id) {
-  const cast=state?.players[seat]?.cast;
-  if (cast?.fight && heldPointer===null && send({type:'reel',seq:cast.seq,held:true})) {
-    heldPointer=id;
-    pulse(15);
-  }
-}
-function releaseReel() {
-  const cast=state?.players[seat]?.cast;
-  if (heldPointer!==null && cast?.fight) send({type:'reel',seq:cast.seq,held:false});
-  heldPointer=null;
-}
-window.addEventListener('blur',releaseReel);
-castButton.onclick=event=>{ if (!event.detail && !drag && !state?.players[seat]?.cast?.fight) tryCast(); };
+castButton.onclick=event=>{ if (!event.detail && !drag) tryCast(); };
 document.addEventListener('keydown',event=>{
   if (castButton.hidden || drag || event.target.closest('input')) return;
-  if (state.players[seat].cast?.fight && ['Space','ArrowDown'].includes(event.code)) {
-    event.preventDefault();
-    if (!event.repeat) holdReel('key');
-    return;
-  }
   if (state.manualAim && ['ArrowLeft','ArrowRight'].includes(event.code)) {
     event.preventDefault();
     const step=event.code==='ArrowLeft'?-.06:.06;
@@ -465,9 +440,6 @@ document.addEventListener('keydown',event=>{
   if (!['Space','ArrowDown'].includes(event.code) || event.repeat || event.target.closest('button')) return;
   event.preventDefault();
   tryCast();
-});
-document.addEventListener('keyup',event=>{
-  if (heldPointer==='key' && ['Space','ArrowDown'].includes(event.code)) releaseReel();
 });
 
 function visualTime() {
@@ -598,29 +570,24 @@ function syncCatchSound(clock) {
       heardCast=cast.seq;
       lakeSound.play('splash',.8);
     }
-    if (cast.fish && cast.bite!==heardBite) {
+    if (cast.bite!==undefined && cast.bite!==heardBite) {
       heardBite=cast.bite;
-      lakeSound.play('bite');
-      pulse([25,35,30]);
+      lakeSound.play('bite',cast.catch?.length||1);
+      pulse(22);
     }
-    if (cast.warning && heardSurge!==cast.bite) {
-      heardSurge=cast.bite;
-      lakeSound.play('warning');
-      pulse([24,40,24]);
-    }
-    if (!cast.warning) heardSurge=null;
-    if (!cast.down && (!cast.fight||cast.held) && state.phase==='play' && clock>=reelBeat &&
-        (!cast.fish || clock-cast.bite>=pond.bitePause)) {
+    if (!cast.down && state.phase==='play' && clock>=reelBeat &&
+        (!cast.bite || clock-cast.bite>=pond.bitePause)) {
       reelBeat=clock+.075;
-      lakeSound.play('reel',cast.fish?1:.59);
+      lakeSound.play('reel',cast.catch?.length?1:.59);
     }
   } else reelBeat=0;
   const event=player?.event;
   if (event && event.at!==heardCatch) {
     heardCatch=event.at;
     if (clock-event.at<.32) {
-      lakeSound.play(event.correct?'catch':'escape');
-      pulse(event.correct?[20,40,45]:65);
+      const count=event.catch?.length||1;
+      lakeSound.play(event.correct?'catch':'escape',count);
+      pulse(event.correct?(count>1?[24,35,28,38,52]:[20,40,45]):65);
     }
   }
 }
@@ -705,21 +672,16 @@ function paintBoat(index,t,clock) {
   const pull=holding?windup:action?Math.max(0,1-elapsed/.11):0;
   const rodX=118+flick*26-pull*30;
   const rodY=pond.tipY-270-48*Math.max(0,flick)-46*pull;
-  const tug=cast?.bite && !reduced?Math.sin((clock-cast.bite)*24)*(cast.surge?1:Math.exp(-5*(clock-cast.bite))):0;
+  const tug=cast?.bite && !reduced?Math.sin((clock-cast.bite)*24)*Math.exp(-5*(clock-cast.bite)):0;
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
   const idleAngle=state?.manualAim?(index===seat?aimAngle:0):legacySwing(clock,index);
   const angle=cast?.angle ?? local?.angle ?? idleAngle;
-  const pausedBite=cast?.fish && clock-cast.bite<pond.bitePause;
-  const projected=cast ? cast.length+Math.max(0,clock-Math.max(state.t,cast.at+delay))*(cast.down?pond.dropSpeed:pausedBite||cast.fight?0:-pond.reelSpeed) : null;
-  const floor=pond.rest;
+  const pausedBite=cast?.bite && clock-cast.bite<pond.bitePause;
+  const projected=cast ? cast.length+Math.max(0,clock-Math.max(state.t,cast.at+delay))*(pausedBite?0:cast.down?pond.dropSpeed:-pond.reelSpeed) : null;
   const length=projected===null ? (local?pond.rest+Math.min(.55,flight)*pond.dropSpeed:pond.rest) :
-    Math.max(floor,projected);
+    Math.max(pond.rest,projected);
   const active=!!(state?.word && state.phase!=='finished');
   const endpoint=pond.hook(index,angle,length);
-  if (cast?.fight && !reduced) {
-    endpoint.x+=Math.sin(clock*12+index)*(cast.surge?26:7);
-    endpoint.y+=Math.cos(clock*14)*5;
-  }
   if (action && (holding || elapsed<delay)) {
     const swing=holding?1:1-elapsed/delay;
     endpoint.x+=direction*(rodX-118)*swing;
@@ -759,7 +721,7 @@ function paintBoat(index,t,clock) {
     ctx.lineTo(endpoint.x,endpoint.y);
     ctx.stroke();
   }
-  ctx.strokeStyle=cast?.surge?'#ff393c':cast?.warning?'#ffad15':lineColors[index];
+  ctx.strokeStyle=cast?.catch?.length>1?'#ffdb54':lineColors[index];
   ctx.lineWidth=3;
   ctx.beginPath();
   ctx.moveTo(x+direction*rodX,270+bob+rodY);
@@ -771,41 +733,33 @@ function paintBoat(index,t,clock) {
   ctx.arc(endpoint.x,endpoint.y+5,8,-.4,Math.PI);
   ctx.stroke();
   ellipse(endpoint.x,endpoint.y-5,5,7,index?'#d63f84':'#267fde');
-  if (cast?.fish) {
-    ctx.save();
-    ctx.translate(endpoint.x,endpoint.y+13);
-    if (!reduced && !pausedBite) ctx.rotate(Math.sin(t*22)*.13);
-    fishSprite({...cast.fish,direction},0,0,t*(cast.surge?3:1.6),.74);
-    ctx.restore();
-    ripple(endpoint.x,endpoint.y,clock-cast.bite,'#f5ffdf');
-    if (cast.fight || clock-cast.bite<.45 || cast.boost) {
-      ctx.strokeStyle=cast.surge?'#ff4141':cast.warning?'#ffaf2c':cast.fight?'#bfff71':lineColors[index];
-      ctx.lineWidth=cast.boost?6:4;
+  const caught=cast?.catch || (cast?.fish?[cast.fish]:[]);
+  if (caught.length) {
+    caught.forEach((fish,i)=>{
+      const dx=(i-(caught.length-1)/2)*74;
+      const dy=18+(i%2)*32;
       ctx.beginPath();
-      ctx.arc(endpoint.x,endpoint.y+13,59,-Math.PI/2,Math.PI*2*(cast.progress??1)-Math.PI/2);
+      ctx.moveTo(endpoint.x,endpoint.y+5);
+      ctx.lineTo(endpoint.x+dx,endpoint.y+dy);
+      ctx.strokeStyle='#f6fcff';
+      ctx.lineWidth=2;
       ctx.stroke();
-    }
-    if (cast.fight) {
-      const px=endpoint.x-44,py=endpoint.y-42;
-      ctx.fillStyle='#12304a';
-      ctx.fillRect(px-3,py-3,94,13);
-      ctx.fillStyle=cast.surge?'#ff494c':cast.warning?'#ffb324':'#9bf184';
-      ctx.fillRect(px,py,88*Math.min(1,cast.tension),7);
-      ctx.font='bold 23px Trebuchet MS, sans-serif';
+      ctx.save();
+      ctx.translate(endpoint.x+dx,endpoint.y+dy);
+      if (!reduced) ctx.rotate(Math.sin(t*17+i)*.12);
+      fishSprite({...fish,direction},0,0,t*1.6,.66);
+      ctx.restore();
+    });
+    ripple(endpoint.x,endpoint.y,clock-cast.bite,'#f5ffdf');
+    if (caught.length>1) {
+      ctx.font='bold 30px Trebuchet MS, sans-serif';
       ctx.textAlign='center';
       ctx.lineWidth=5;
       ctx.strokeStyle='#12304a';
-      ctx.fillStyle='#fff';
-      const cue=cast.surge?'LET GO':cast.held?'Pull!':'HOLD';
-      ctx.strokeText(cue,endpoint.x,py-10);
-      ctx.fillText(cue,endpoint.x,py-10);
-    }
-    if (cast.surge && !reduced) {
-      for(let n=0;n<9;n++) {
-        const age=(clock*2.9+n*.23)%1;
-        const offset=(n%2?1:-1)*(40+age*36);
-        ellipse(endpoint.x+offset,endpoint.y+age*62,4*(1-age),6*(1-age),'#d6ffff');
-      }
+      ctx.fillStyle='#ffe96a';
+      const cue=caught.length===3?'Triple!':'Double!';
+      ctx.strokeText(cue,endpoint.x,endpoint.y-28);
+      ctx.fillText(cue,endpoint.x,endpoint.y-28);
     }
   }
   if (cast||local) {
@@ -820,12 +774,15 @@ function paintBoat(index,t,clock) {
   ctx.scale(direction,1);
   const celebrating=state?.winner===index&&['round','finished'].includes(state.phase);
   const winAge=(performance.now()-phaseAt)/1000;
-  const jump=celebrating&&!reduced&&winAge<.85?Math.sin(winAge*Math.PI/.85)*28:0;
+  const combo=p?.event?.complete || p?.event?.catch?.length>1;
+  const comboAge=combo && !cast && !local && state.phase==='play'?clock-p.event.at:1;
+  const jump=celebrating&&!reduced&&winAge<.85?Math.sin(winAge*Math.PI/.85)*28:
+    !reduced && comboAge<.5?Math.sin(comboAge*Math.PI/.5)*13:0;
   if (action) {
     ctx.drawImage(throws,pose*384,index*384,384,384,-103,-158,158,162);
   } else if (pilots.naturalWidth) {
-    const cheering=celebrating&&!reduced;
-    const frame=reduced?0:cheering?Math.min(7,Math.floor(winAge*7)):Math.floor(t*2)%8;
+    const cheering=(celebrating || comboAge<.5)&&!reduced;
+    const frame=reduced?0:cheering?Math.min(7,Math.floor(celebrating?winAge*7:comboAge*16)):Math.floor(t*2)%8;
     const row=index*2+Number(cheering);
     ctx.drawImage(pilots,frame*384,row*384,384,384,-103,-158-jump,158,162);
   }
@@ -834,7 +791,7 @@ function paintBoat(index,t,clock) {
   const handY=-158+grip[1]*162/384;
   const rod=new Path2D();
   rod.moveTo(handX,handY);
-  rod.quadraticCurveTo((handX+rodX)/2,Math.min(handY,rodY)-39+pull*24+tug*18+(cast?.fish?24:0)+(cast?.tension||0)*27,rodX,rodY);
+  rod.quadraticCurveTo((handX+rodX)/2,Math.min(handY,rodY)-39+pull*24+tug*18+caught.length*9,rodX,rodY);
   ctx.lineCap='round';
   for(const [stroke,color] of [[8,'#422c30'],[5,index?'#e095b5':'#dfa059'],[1.5,'#ffe8a4']]) {
     ctx.lineWidth=stroke;
@@ -861,14 +818,15 @@ function paintBoat(index,t,clock) {
   if (p?.event) {
     const event=p.event;
     const age=clock-event.at+(['round','finished'].includes(state.phase)?winAge:0);
-    if ((event.delta || event.escaped) && age<.9) {
+    if (event.delta && age<.9) {
       ctx.save();
       ctx.font='bold 38px Trebuchet MS, sans-serif';
       ctx.textAlign='center';
       ctx.lineWidth=6;
       ctx.strokeStyle='#142d4d';
       ctx.fillStyle=event.correct?'#ffed76':'#ff8a8a';
-      const text=event.escaped?'Escaped!':event.complete?'WORD! +'+event.delta:event.correct?'+'+event.delta:String(event.delta);
+      const label=event.complete?'Word! ':event.catch?.length===3?'Triple! ':event.catch?.length===2?'Double! ':'';
+      const text=event.correct?label+'+'+event.delta:String(event.delta);
       const y=338-(reduced?0:age*52);
       ctx.strokeText(text,x,y);
       ctx.fillText(text,x,y);
@@ -878,16 +836,24 @@ function paintBoat(index,t,clock) {
       const k=age/.56;
       const start=pond.hook(index,event.angle,event.length||pond.rest);
       const tx=event.correct?x-direction*70:tip+direction*124;
-      const ty=event.correct?244:event.escaped?start.y+48:399;
+      const ty=event.correct?244:399;
       const fx=start.x+(tx-start.x)*k;
-      const fy=start.y+(ty-start.y)*k-(event.escaped?14:93)*Math.sin(Math.PI*k);
-      fishSprite({...event,direction},fx,fy,t,.69-.25*k);
+      const fy=start.y+(ty-start.y)*k-93*Math.sin(Math.PI*k);
+      const haul=event.catch||[event];
+      haul.forEach((fish,i)=>{
+        const dx=(i-(haul.length-1)/2)*68;
+        fishSprite({...fish,direction},fx+dx*(1-k),fy-Math.sin(k*Math.PI)*i*25,t,.69-.25*k);
+      });
       if (!event.correct) ripple(fx,fy,age-.13,'#e0ffff');
       else if (k>.68) {
-        for (let i=0;i<7;i++) {
-          const a=i*Math.PI*2/7;
-          const radius=(k-.68)*78;
-          ellipse(tx+Math.cos(a)*radius,ty+Math.sin(a)*radius,4*(1-k),6*(1-k),'#fff2a0');
+        const count=haul.length>1?14:7;
+        for (let i=0;i<count;i++) {
+          const a=i*Math.PI*2/count;
+          const radius=(k-.68)*(haul.length>1?150:78);
+          const sx=tx+Math.cos(a)*radius,sy=ty+Math.sin(a)*radius;
+          const size=(1-k)*22;
+          ellipse(sx,sy,size,size*.32,'#fff2a0');
+          ellipse(sx,sy,size*.32,size,'#fff2a0');
         }
       }
     }
@@ -995,6 +961,16 @@ function frame(now) {
       for (let n=-1;n<=1;n++) ctx.fillRect(-fish.direction*45,n*9+9, -fish.direction*(fish.speed*.18+Math.abs(n)*9),2);
     }
     fishSprite(fish,0,0,time,.81);
+    if (drag && state?.chain && pond.slot(state,state.players[seat],fish.letter)>=0) {
+      const dx=x-pond.tips[seat],dy=y-pond.tipY;
+      if (Math.abs(dx*Math.cos(aimAngle)-dy*Math.sin(aimAngle))<48) {
+        ctx.strokeStyle='#ffed76';
+        ctx.lineWidth=3;
+        ctx.beginPath();
+        ctx.ellipse(0,7,54,39,0,0,Math.PI*2);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
   for (const id of displayedFish.keys()) if (!live.has(id)) displayedFish.delete(id);

@@ -160,12 +160,6 @@ kbd { font:inherit; font-size:.63em; opacity:.75; }
   background:linear-gradient(#bdfb88,#69d75e);
   box-shadow:0 4px #256b51,0 0 18px #b5ff67;
 }
-#cast.reel.warning { background:#ffbd28; }
-#cast.reel.slack {
-  background:linear-gradient(#ff7066,#cf2944);
-  box-shadow:0 4px #822743,0 0 18px #ff6846;
-  color:#fff;
-}
 #cast.reel { white-space:nowrap; padding-inline:.6em; }
 .score {
   background:#246189;

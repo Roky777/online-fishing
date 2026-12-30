@@ -4,9 +4,9 @@ Run `npm install` and `npm start` from this folder. Open **http://localhost:8765
 
 Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Hold the lake or **Hold** button to sweep the hook. Slide to fine-tune the angle. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
 
-**Practice** runs a local duel against a CPU. In each 45-second round, collect the missing letters in any order. A normal catch earns 10 points and a gold fish earns 20. Finish a word for 15 extra points and start it again. A duplicate or unrelated letter costs 5 points.
+**Practice** runs a local duel against a CPU. In each 45-second round, collect the missing letters in any order. A normal catch earns 10 points and a gold fish earns 20. Finish a word for 15 extra points and start it again. A cast that only touches duplicate or unrelated letters costs 5 points.
 
-Hold **Reel!** to pull the fish in. Release on red to let the tension drop, then hold again. Too much tension or four seconds without landing the fish lets it escape. The highest score wins the round. If tied, the next correct catch wins. Win two rounds to take the match.
+Your hook comes back automatically and collects up to three letters on the way down and back up. Tap **Pull!** to turn the hook around sooner. A double catch earns 5 extra points and a triple earns 10 extra points. The highest score wins the round. If tied, the next correct catch wins. Win two rounds to take the match.
 
 Devices on the same Wi-Fi can open **http://HOST-IP:8765** using the host computer’s local network address. Devices on different networks should both open the same public HTTPS link.
 
