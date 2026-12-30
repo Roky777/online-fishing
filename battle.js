@@ -17,6 +17,7 @@ const tensionWindow=tension.querySelector('.tension-window');
 tensionWindow.style.left=`${100*pond.tug.open/pond.tug.end}%`;
 tensionWindow.style.right=`${100*(1-pond.tug.close/pond.tug.end)}%`;
 const castButton=document.querySelector('#cast');
+const stormButton=document.querySelector('#storm');
 const leaveButton=document.querySelector('#leave');
 const soundButton=document.querySelector('#sound');
 const fullscreenButton=document.querySelector('#fullscreen');
@@ -178,6 +179,7 @@ function saveSeat() {
 
 function send(data) {
   if (cpuMatch) {
+    if (data.type==='strike') return pond.strike(cpuMatch,0,data.seq);
     if (data.type==='cast') return pond.cast(cpuMatch,0,data.seq,data.angle);
     if (data.type==='pull') return pond.pull(cpuMatch,0,data.seq);
     if (data.type==='reel') return pond.reel(cpuMatch,0,data.seq,data.at);
@@ -197,6 +199,7 @@ soundButton.onclick=()=>{
 };
 
 function showLobby(text='') {
+  stormButton.hidden=true;
   lastCount=goAt=0;
   drag=null;
   aimAngle=0;
@@ -333,7 +336,7 @@ function startCpuMatch() {
   lakeSound.wake();
   seat=0;
   room='cpuMatch';
-  cpuMatch={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,castDelay:pond.castDelay,round:0,
+  cpuMatch={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,powers:true,castDelay:pond.castDelay,round:0,
     phase:cpuMatch?.phase,offset:cpuMatch?.offset??Math.floor(Math.random()*8),
     players:[0,1].map(()=>({socket:true,online:true,wins:0})),
     last:performance.now(),carry:0,nextCast:1};
@@ -354,16 +357,15 @@ function advanceCpuMatch(now) {
   game.last=now;
   while (game.carry>=1/60) {
     const rival=game.players[1];
+    const playerCast=game.players[0].cast;
+    if (playerCast?.fish && game.t-playerCast.bite>.24 && !rival.spent && !rival.cast) {
+      pond.strike(game,1,playerCast.seq);
+    }
     if (rival.cast?.fish && game.t-rival.cast.bite>game.reaction) {
       pond.reel(game,1,rival.cast.seq);
     }
     if (game.phase==='play' && !rival.cast && game.t>=game.nextCast) {
       const target=game.fish[0];
-      if (!target && game.players[0].cast?.fish) {
-        const shot=game.players[0].cast;
-        const angle=pond.aim(pond.tips[0]-pond.tips[1],420);
-        if (shot.angle>.4 && shot.length>230) pond.cast(game,1,game.t,angle);
-      }
       if (target) {
         const travel=pond.castDelay+(target.y-pond.tipY)/pond.dropSpeed;
         const dx=target.x+target.speed*target.direction*travel-pond.tips[1]+Math.sin(game.t*3)*36;
@@ -434,6 +436,14 @@ function canBoost(player) {
     !cast.boost && cast.seq!==boostedCast && visualTime()-cast.bite<.65;
 }
 
+stormButton.onclick=()=>{
+  const rival=state?.players[1-seat]?.cast;
+  if (rival && !stormButton.disabled && send({type:'strike',seq:rival.seq})) {
+    pulse(17);
+    stormButton.disabled=true;
+  }
+};
+
 function drawUi() {
   lobby.hidden=!!(room||connecting||queued);
   leaveButton.hidden=!lobby.hidden;
@@ -441,11 +451,21 @@ function drawUi() {
   const preparing=state?.single && state.phase==='countdown';
   castButton.hidden=(!preparing && state?.phase!=='play')||pause||connecting;
   const player=state?.players[seat];
+  const rival=state?.players[1-seat]?.cast;
+  const stunned=player?.stunned>state?.t;
+  const warning=state?.storm && !state.storm.result && state.storm.seat!==seat;
+  stormButton.hidden=castButton.hidden || !state?.powers || preparing || !!player?.cast?.fish || stunned ||
+    player?.spent || !rival || !!rival.lockedUntil || rival.boost || (!rival.down && !rival.fish) || warning;
+  if (!stormButton.hidden) {
+    const move=rival.fish?'Tornado':'Gust';
+    if (stormButton.textContent!==move) stormButton.textContent=move;
+    stormButton.disabled=false;
+  }
   const boost=!!canBoost(player);
   const tug=state?.phase==='play' && state?.tug && player?.cast?.fish && !player.cast.yank &&
     player.cast.seq!==reelInput && visualTime()-player.cast.bite<pond.tug.end;
   const pull=state?.chain && player?.cast?.down && player.cast.length>pond.rest && pulling!==player.cast.seq;
-  castButton.disabled=!!(pending||player?.cast&&!boost&&!pull&&!tug);
+  castButton.disabled=!!(stunned||pending||player?.cast&&!boost&&!pull&&!tug);
   castButton.classList.toggle('reel',!!pull);
   castButton.classList.toggle('boost',boost);
   castButton.classList.toggle('tug',!!tug);
@@ -457,9 +477,14 @@ function drawUi() {
   if (player?.cast) action=player.cast.lockedUntil>state.t?(state.collision?.type==='knot'?'Tangled':'Bump!'):pull?'Pull back':'Reeling';
   if (boost) action='Reel!';
   if (tug) action='Reel!';
+  if (stunned) {
+    action='Stunned';
+    castButton.style.setProperty('--recovery',Math.max(0,(player.stunned-state.t)/.9)*100+'%');
+  }
+  castButton.classList.toggle('stunned',!!stunned);
   if (castButton.textContent!==action) castButton.textContent=action;
-  guide.hidden=!state?.single || pause || connecting || !['play','countdown'].includes(state.phase) || !!player?.cast;
-  const instruction=preparing?'Aim now. Cast on GO.':drag?'Slide to aim · Lift to cast':'Catch the crowned fish';
+  guide.hidden=!stormButton.hidden || !state?.single || pause || connecting || !['play','countdown'].includes(state.phase) || !!player?.cast;
+  const instruction=stunned?'Hook recovering…':preparing?'Aim now. Cast on GO.':drag?'Slide to aim · Lift to cast':'Catch the crowned fish';
   if (guide.textContent!==instruction) guide.textContent=instruction;
   if (!tug) tension.hidden=true;
   score.hidden=!state?.word;
@@ -640,10 +665,10 @@ document.addEventListener('keydown',event=>{
 });
 
 function visualTime() {
-  if (cpuMatch) return cpuMatch.t+cpuMatch.carry;
+  if (cpuMatch) return cpuMatch.t+cpuMatch.carry*pond.pace(cpuMatch);
   const offset=state?.phase==='play' && !connecting && state.players.every(p=>p.online)?
     Math.min(.1,(performance.now()-receivedAt)/1000):0;
-  return (state?.t||0)+offset;
+  return (state?.t||0)+offset*pond.pace(state);
 }
 
 function ellipse(x,y,rx,ry,color) {
@@ -700,7 +725,7 @@ function paintSea(t) {
   ctx.translate(0,248);
   ctx.scale(1,(viewport.bottom-248)/(worldHeight-248));
   ctx.translate(0,-248);
-  water?.(ctx,t);
+  water?.(ctx,t,state?.storm,visualTime());
   ctx.restore();
   for(let layer=0;layer<4;layer++) {
     ctx.beginPath();
@@ -958,6 +983,20 @@ function syncFeedback(clock) {
     lakeSound.play('wash');
     nextWash=clock+3+Math.random()*3;
   }
+  const storm=state.storm;
+  if (storm) {
+    feedbackOnce('storm',storm.at,storm.at,clock,()=>{
+      lakeSound.play('windup');
+      pulse(storm.seat===seat?20:[15,40,22]);
+    });
+    if (storm.result) feedbackOnce('impact',storm.at,storm.impact,clock,at=>{
+      const blocked=storm.result==='blocked';
+      lakeSound.play(blocked?'block':'storm');
+      effects.kick(1-storm.seat,at,blocked ? .6 : 2.4);
+      effects.emit(blocked?'score':'splash',storm.x,storm.y,at);
+      pulse(blocked?25:[40,35,55,40,30]);
+    });
+  }
   const foul=state.foul;
   if (foul) feedbackOnce('foul',foul.at,foul.at,clock,at=>{
     effects.emit('foul',foul.x,foul.y,at);
@@ -1042,7 +1081,8 @@ function paintTension(clock) {
   tension.classList.toggle('slipping',hint&&!cast.yank.good);
   castButton.classList.toggle('sweet',sweet&&!hint&&!pending);
   tensionNeedle.style.transform=`translateX(${Math.max(0,Math.min(1,age/pond.tug.end))*100}%)`;
-  const label=hint?cast.yank.good?'Clean reel!':'Line slipped':pending?'Pulling…':sweet?'Reel now!':'Reel when the marker hits gold';
+  const warning=state.storm && !state.storm.result && state.storm.seat!==seat;
+  const label=hint?cast.yank.good?'Clean reel!':'Line slipped':pending?'Pulling…':sweet?'Reel now!':warning?'Tornado! Reel on gold':'Reel when the marker hits gold';
   if (tensionLabel.textContent!==label) tensionLabel.textContent=label;
 }
 
@@ -1153,7 +1193,7 @@ function lineLength(index,cast,local,clock,angle) {
     return previous.length;
   }
   const dt=Math.min(.1,Math.max(0,(now-previous.now)/1000),Math.max(0,clock-start));
-  const predicted=previous.length+speed*dt;
+  const predicted=previous.length+speed*dt*pond.pace(state);
   const correction=(target-predicted)*(1-Math.exp(-dt*12));
   const maxCorrection=Math.abs(speed)*dt*.35;
   const adjusted=predicted+Math.max(-maxCorrection,Math.min(maxCorrection,correction));
@@ -1174,19 +1214,23 @@ function paintBoat(index,t,clock) {
   const ready=state?.single && state.phase==='countdown';
   const holding=ready || index===seat && drag && !cast && !local;
   const windup=ready?Math.min(1,(3-state.left)*2.4):holding?Math.min(1,(performance.now()-drag.start)/170):0;
-  const action=ready || !reduced && (holding || (cast||local) && elapsed<.44);
-  const pose=ready?6:holding?Math.min(2,Math.floor(windup*3)):elapsed<.045?3:elapsed<.09?4:elapsed<.15?5:elapsed<.26?6:7;
+  const storm=state?.storm;
+  const launching=storm?.seat===index && !storm.result && !cast && !reduced;
+  const action=ready || !reduced && (launching || holding || (cast||local) && elapsed<.44);
+  const pose=launching?Math.min(7,Math.floor((clock-storm.at)*22)):ready?6:holding?Math.min(2,Math.floor(windup*3)):elapsed<.045?3:elapsed<.09?4:elapsed<.15?5:elapsed<.26?6:7;
   const flick=action?(holding?-windup:Math.sin(Math.min(1,elapsed/.38)*Math.PI)):0;
   const pull=holding?windup:action?Math.max(0,1-elapsed/.11):0;
   const beat=ready&&!reduced?Math.sin(Math.PI*(Math.ceil(state.left)-state.left))*windup:0;
   const settle=!reduced && !drag && !cast && !local && goAt?Math.max(0,1-(performance.now()-goAt)/230):0;
-  const rodX=ready?104-beat*7:118+flick*26-pull*30-14*settle;
-  const rodY=ready?-100-windup*24-beat*12:pond.tipY-270-48*Math.max(0,flick)-46*pull-89*settle;
+  const lift=launching?Math.sin(Math.PI*Math.min(1,(clock-storm.at)/.48)):0;
+  const rodX=ready?104-beat*7:118+flick*26-pull*30-14*settle-lift*32;
+  const rodY=ready?-100-windup*24-beat*12:pond.tipY-270-48*Math.max(0,flick)-46*pull-89*settle-lift*86;
   const impactAge=state?.collision?clock-state.collision.at:1;
   const tug=effects.recoil(index,t);
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
   const strain=cast?.fish&&!reduced?Math.sin(t*15)*Math.max(.25,1-(clock-cast.bite)*.54):0;
-  const roll=tug*.07+strain*.023;
+  const charging=storm?.seat===index&&!storm.result&&!reduced;
+  const roll=tug*.07+strain*.023+(charging?direction*.08*Math.sin((clock-storm.at)*7):0);
   const rodTipX=x+direction*rodX*Math.cos(roll)-rodY*Math.sin(roll);
   const rodTipY=270+bob+direction*rodX*Math.sin(roll)+rodY*Math.cos(roll);
   const idleAngle=state?.manualAim?(index===seat?aimAngle:p?.angle||0):legacySwing(clock,index);
@@ -1207,6 +1251,23 @@ function paintBoat(index,t,clock) {
   const hull=getHull(index);
   const impact=cast||local?Math.max(0,1-Math.abs(elapsed-.08)*3):0;
   if (hull && !reduced) paintWake(hull,x,bob,t,tug,impact,index);
+  if (launching) {
+    endpoint.x=rodTipX+direction*34*lift;
+    endpoint.y=rodTipY+pond.rest;
+  }
+  if (p?.stunned>clock && !reduced) {
+    endpoint.x+=Math.sin(clock*17)*26;
+    endpoint.y-=Math.abs(Math.cos(clock*17))*16;
+    const recovery=(p.stunned-clock)/.9;
+    for (let n=0;n<3;n++) {
+      const angle=clock*7+n*Math.PI*2/3;
+      const sx=x+Math.cos(angle)*47;
+      const sy=116+bob+Math.sin(angle)*12;
+      const radius=7*Math.min(1,recovery*4);
+      ellipse(sx,sy,radius*1.45,radius*.32,'#fff7b5');
+      ellipse(sx,sy,radius*.32,radius*1.45,'#fff7b5');
+    }
+  }
   if ((state?.phase==='play'||ready) && index===seat && !cast && !local && !castButton.disabled) {
     // The dots show the casting line without covering any of the letters.
     const range=(647-pond.tipY)/Math.cos(angle);
@@ -1402,7 +1463,7 @@ function swimPose(animal,time,clock) {
   const blend=1-Math.exp(-step*26);
   const moving=!connecting && state.players.every(player=>player.online) &&
     (state.phase==='play' || state.phase==='countdown' && animal.kind!==0);
-  const lead=moving?Math.min(.08,Math.max(0,(performance.now()-receivedAt)/1000)):0;
+  const lead=moving?Math.min(.08,Math.max(0,(performance.now()-receivedAt)/1000))*pond.pace(state):0;
   const ahead=animal.x+animal.direction*animal.speed*lead;
   const x=previous?previous.x+(ahead-previous.x)*blend:animal.x;
   const y=previous?previous.y+(animal.y-previous.y)*blend:animal.y;
@@ -1711,7 +1772,25 @@ function frame(now) {
     }
   }
   syncFeedback(clock);
+  ctx.save();
+  const storm=state?.storm;
+  if (storm && !storm.result && !reduced) {
+    const intensity=Math.sin(Math.PI*Math.min(1,(clock-storm.at)/(storm.until-storm.at)));
+    const zoom=1+.048*intensity;
+    ctx.translate(640,380);
+    ctx.scale(zoom,zoom);
+    ctx.translate(-640,-380);
+  }
+  if (storm?.impact && !reduced && storm.result!=='blocked') {
+    const age=clock-storm.impact;
+    const shake=Math.max(0,1-age/.27)**2;
+    ctx.translate(Math.sin(age*65)*shake*7,Math.sin(age*49)*shake*4);
+    ctx.translate(640,380);
+    ctx.scale(1+shake*.025,1+shake*.025);
+    ctx.translate(-640,-380);
+  }
   paintSea(time);
+  if (storm && state.phase==='play') effects.storm(storm,clock,state.players[1-storm.seat].cast,seat);
   paintHazards(time,clock);
   const swimmers=new Set(state?.hazards?.map(animal=>animal.id));
   for (const fish of state?.fish||[]) {
@@ -1736,7 +1815,9 @@ function frame(now) {
     if (!reduced && state.single) {
       const bob=state.phase==='countdown'?Math.sin(time*3)*4:0;
       ctx.translate(0,bob);
-      ctx.rotate(pose.direction*pose.tilt);
+      const escape=storm?.result==='freed'?Math.max(0,1-(clock-storm.impact)/.4):0;
+      ctx.rotate(pose.direction*pose.tilt+escape*Math.sin(escape*Math.PI)*.58);
+      ctx.translate(0,-escape*Math.sin(escape*Math.PI)*36);
       ctx.scale(1+pose.dash*.12,1-pose.dash*.07);
       if (entry<.27 && state.phase==='play') ripple(0,0,entry,'#dffffa');
     }
@@ -1762,6 +1843,7 @@ function frame(now) {
   paintFoul();
   paintPoint();
   effects.paint(time);
+  ctx.restore();
   paintCountdown(now,intro);
   if (!lobby.hidden || intro || !message.hidden && score.hidden) paintVersus(time);
   paintTension(clock);

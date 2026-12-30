@@ -10,6 +10,51 @@ const maxAngle = .74;
 const goal = 3;
 const letters = 'fishwave';
 const tug = {open:.32, close:.78, end:1.02, slow:110, steady:740, fast:1550};
+const stormTime=.42;
+
+function pace(match) {
+  const storm=match?.storm;
+  if (!storm || storm.result || match.phase!=='play') return 1;
+  return match.t-storm.at<.2 ? .48 : 1;
+}
+
+function strike(match,seat,seq) {
+  const player=match.players[seat];
+  const rival=match.players[1-seat];
+  const cast=rival.cast;
+  if (match.phase!=='play' || player.spent || player.stunned>match.t || player.cast?.fish ||
+      !cast || cast.seq!==seq || cast.lockedUntil || cast.boost || (!cast.down && !cast.fish) ||
+      match.storm && !match.storm.result) return false;
+  player.spent=true;
+  match.storm={seat,seq,at:match.t,until:match.t+stormTime,hooked:!!cast.fish,
+    ...hook(1-seat,cast.angle,cast.length)};
+  return true;
+}
+
+function resolveStorm(match) {
+  const storm=match.storm;
+  if (!storm || storm.result || match.t<storm.until) return;
+  const rival=match.players[1-storm.seat];
+  const cast=rival.cast;
+  storm.impact=match.t;
+  if (!cast || cast.seq!==storm.seq || cast.boost || cast.lockedUntil || !cast.down && !cast.fish) {
+    storm.result='blocked';
+    return;
+  }
+  const point=hook(1-storm.seat,cast.angle,cast.length);
+  Object.assign(storm,point);
+  storm.result=cast.fish?'freed':'gust';
+  if (cast.fish) {
+    const fish=cast.fish;
+    fish.x=Math.max(450,Math.min(830,point.x));
+    fish.y=Math.max(388,Math.min(587,point.y+33));
+    fish.direction=storm.seat?-1:1;
+    fish.spawnAt=fish.dash=match.t;
+    match.fish=[fish];
+  }
+  rival.cast=null;
+  rival.stunned=match.t+.9;
+}
 
 function reelRate(cast,time) {
   if (!cast.fish || cast.bite===undefined) return reelSpeed;
@@ -27,6 +72,11 @@ function hook(seat,angle,length) {
 }
 
 function spawnFish(match) {
+  match.storm=null;
+  for (const player of match.players) {
+    player.spent=false;
+    player.stunned=0;
+  }
   const direction=(match.round+(match.offset||0))%2 ? -1 : 1;
   const depths=[511,554,486];
   const depth=depths[match.round%depths.length];
@@ -80,7 +130,7 @@ function startRound(match) {
 
 function cast(match,seat,seq,angle=0) {
   const p=match.players[seat];
-  if (match.phase!=='play' || p.cast) return false;
+  if (match.phase!=='play' || p.cast || p.stunned>match.t) return false;
   if (!Number.isFinite(angle) || Math.abs(angle)>maxAngle) return false;
   p.cast={seq,angle,length:rest,down:true,at:match.t};
   return true;
@@ -189,6 +239,7 @@ function swimHazards(match,dt) {
 }
 
 function award(match,seat) {
+  if (!match.storm?.result) match.storm=null;
   const player=match.players[seat];
   player.wins++;
   match.winner=seat;
@@ -257,7 +308,9 @@ function update(match,dt) {
     return;
   }
   if (match.phase!=='play') return;
+  dt*=pace(match);
   match.t+=dt;
+  resolveStorm(match);
   swimHazards(match,dt);
   const previousFish=swim(match,dt);
   const fish=match.fish[0];
@@ -303,5 +356,5 @@ function update(match,dt) {
   }
 }
 
-const pond={tips,tipY,rest,dropSpeed,castDelay,reelSpeed,maxAngle,goal,tug,aim,hook,startRound,cast,pull,reel,reelRate,update};
+const pond={tips,tipY,rest,dropSpeed,castDelay,reelSpeed,maxAngle,goal,tug,aim,hook,startRound,cast,pull,reel,reelRate,update,strike,pace};
 if (typeof module!=='undefined') module.exports=pond;

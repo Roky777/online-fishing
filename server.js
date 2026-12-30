@@ -140,6 +140,7 @@ sockets.on('connection',socket=>{
         send(socket,{type:'cast',seq:data.seq,accepted});
       }
       if (data.type==='pull' && room.players.every(p=>p.socket)) pond.pull(room,socket.seat,data.seq);
+      if (data.type==='strike' && room.players.every(p=>p.socket)) pond.strike(room,socket.seat,data.seq);
       if (data.type==='reel' && room.players.every(p=>p.socket)) {
         pond.reel(room,socket.seat,data.seq,Number.isFinite(data.at)?data.at:room.t);
       }
@@ -184,10 +185,10 @@ function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
     arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,castDelay:pond.castDelay,collision:room.collision,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
-    fish:room.fish,foul:room.foul,
+    fish:room.fish,foul:room.foul,storm:room.storm,powers:true,
     hazards:room.hazards?.map(({id,kind,x,y,direction,speed})=>({id,kind,x,y,direction,speed})),
-    players:room.players.map(({ready,socket,until,wins,cast,event,angle})=>
-      ({ready,online:!!socket,until,wins,cast,event,angle}))};
+    players:room.players.map(({ready,socket,until,wins,cast,event,angle,spent,stunned})=>
+      ({ready,online:!!socket,until,wins,cast,event,angle,spent,stunned}))};
 }
 
 let last=performance.now();

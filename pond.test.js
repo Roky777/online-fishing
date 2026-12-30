@@ -13,6 +13,44 @@ function duel() {
   return game;
 }
 
+test('a tornado slows the duel, frees the same fish, and briefly locks the rival',()=>{
+  const game=duel();
+  const rival=game.players[1];
+  const fish={id:0,letter:game.word,speed:155,kind:0};
+  rival.cast={seq:3,fish,angle:-.6,length:360,at:-.5,bite:0,down:false};
+  assert.equal(pond.strike(game,0,2),false);
+  assert(pond.strike(game,0,3));
+  assert.equal(pond.strike(game,0,3),false);
+  for(let i=0;i<18;i++) pond.update(game,1/60);
+  assert(game.t<.2);
+  assert.equal(rival.cast.fish,fish);
+  for(let i=0;i<30;i++) pond.update(game,1/60);
+  assert.equal(game.storm.result,'freed');
+  assert.equal(game.fish[0],fish);
+  assert.equal(rival.wins,0);
+  assert.equal(pond.cast(game,1,4,0),false);
+  for(let i=0;i<60;i++) pond.update(game,1/60);
+  assert(pond.cast(game,1,4,0));
+  assert.equal(pond.strike(game,0,4),false);
+  pond.startRound(game);
+  assert.equal(game.players[0].spent,false);
+});
+
+test('a gold reel and an early pullback can each defend against a strike',()=>{
+  for (const hooked of [true,false]) {
+    const game=duel();
+    const rival=game.players[0];
+    rival.cast={seq:8,angle:.5,length:hooked?390:65,at:-.6,down:!hooked};
+    if (hooked) Object.assign(rival.cast,{fish:{id:0,letter:game.word},bite:0});
+    assert(pond.strike(game,1,8));
+    for(let i=0;i<36;i++) pond.update(game,1/60);
+    assert(hooked?pond.reel(game,0,8):pond.pull(game,0,8));
+    for(let i=0;i<18;i++) pond.update(game,1/60);
+    assert.equal(game.storm.result,'blocked');
+    assert.equal(rival.stunned,0);
+  }
+});
+
 test('the server uses the released angle and rejects invalid directions',()=>{
   const game=duel();
   for (const angle of [null,NaN,Infinity,'0',-1,1]) {

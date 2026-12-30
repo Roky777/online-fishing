@@ -104,6 +104,22 @@ const lakeSound = (() => {
       ping(690,1000,.14*intensity,.17);
     }
     if (cue==='reelWindow') ping(810,920,.085,.095);
+    if (cue==='windup') {
+      rustle({from:290,to:2200,volume:.3,duration:.56,band:1.6});
+      ping(205,580,.11,.49);
+      music.gain.setTargetAtTime(.08,context.currentTime,.04);
+      music.gain.setTargetAtTime(.23,context.currentTime+.55,.18);
+    }
+    if (cue==='storm') {
+      ping(145,52,.3,.42);
+      rustle({from:3400,to:280,volume:.4,duration:.62});
+      rustle({from:1600,to:460,volume:.2,duration:.32},.15);
+      ping(490,170,.13,.19,.1);
+    }
+    if (cue==='block') {
+      ping(910,780,.2,.22);
+      ping(1500,1460,.13,.28,.06);
+    }
     if (cue==='slip') {
       rustle({from:1350,to:350,volume:.14*intensity,duration:.24});
       ping(320,206,.12*intensity,.2);

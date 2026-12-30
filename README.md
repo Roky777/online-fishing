@@ -10,6 +10,8 @@ Both boats get a synchronized 3–2–1 countdown before each exchange. Aim duri
 
 When the crowned fish bites, press **Reel!** as the marker crosses the gold section. This pulls the fish toward your boat faster, shortening the rival's chance to knock it free. Timing it early or late makes the line slip. Skip the timed pull to let the reel bring the fish in steadily. The point counts once the fish lands in the boat.
 
+Each player gets one attack per point. Tap **Gust** during a rival's cast or **Tornado** when they hook the crowned fish. A hit knocks their hook back and prevents a new cast for 0.9 seconds. The fish stays in play. Tap **Pull back** before the gust hits or land a gold **Reel!** to protect a hooked fish. Both boats slow down during the windup.
+
 Devices on the same Wi-Fi can open **http://HOST-IP:8765** using the host computer’s local network address. Devices on different networks should both open the same public HTTPS link.
 
 The server controls the fish, arrival order, letters and score. A brief disconnect freezes the match and keeps the seat available for 30 seconds. Use the same browser tab to reconnect. Matches and room codes live in server memory and expire when the server stops.

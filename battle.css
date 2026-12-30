@@ -274,6 +274,35 @@ input::placeholder { text-transform: none; color: #5c5260; }
   font-size: clamp(13px, 4.6dvh, 27px);
 }
 #cast.aiming { --glow: 8px; --brightness: 1.09; }
+#cast.stunned { opacity:1; --button-art:var(--button-blue); color:var(--paper); }
+#cast.stunned::after {
+  content:"";
+  position:absolute;
+  left:18%;
+  bottom:15%;
+  width:64%;
+  height:3px;
+  background:linear-gradient(90deg,#ffa68d var(--recovery),#6695aa 0);
+  border-radius:4px;
+}
+#storm {
+  position:absolute;
+  left:50%;
+  translate:-50% 0;
+  bottom:var(--edge-bottom);
+  z-index:2;
+  color:#0b3849;
+  font-size:clamp(14px,4.4dvh,24px);
+  --button-art:var(--button-teal);
+  --glow-color:#7bffff;
+  --glow:6px;
+  min-width:clamp(112px,18vw,172px);
+  animation:storm-ready .28s cubic-bezier(.2,.85,.35,1.42);
+}
+#storm:not([hidden]) ~ #guide, #lake:has(#storm:not([hidden])) #guide { display:none; }
+@keyframes storm-ready {
+  from { transform:translateY(10px) scale(.82); opacity:0; }
+}
 #cast.reel, #cast.tug { --button-art: var(--button-teal); color: #123c44; }
 #cast.tug.sweet, #cast.boost { --button-art: var(--button-gold); --glow: 9px; color: #3e261a; }
 #cast.tug.sweet::before { animation: reel-glint .43s ease-out; }
@@ -385,6 +414,6 @@ input::placeholder { text-transform: none; color: #5c5260; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .panel, .loaded #lobby::before, #message.searching::before, #cast.tug.sweet::before { animation: none; }
+  .panel, .loaded #lobby::before, #message.searching::before, #cast.tug.sweet::before, #storm { animation: none; }
   button, button::before { transition: none; }
 }
