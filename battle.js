@@ -17,7 +17,7 @@ const pilots=new Image();
 const throws=new Image();
 const reef=new Image();
 const creatures=new Image();
-const artwork=[[sea,'isles.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'reef.webp'],[creatures,'creatures.webp']];
+const artwork=[[sea,'isles.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'sunfish.webp'],[creatures,'creatures.webp']];
 // Far palm in each 384-pixel Spark Toss frame, in the same order as the atlas.
 const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
@@ -46,17 +46,27 @@ const lines=[null,null];
 let pulling=null;
 let heardCollision;
 let heardFoul;
+let lastCount=0;
+let goAt=0;
 const lineColors=['#1f64b2','#a62d64'];
 const initials=['Blue','Pink'];
 const boats=[289,991];
 const hulls=[];
 const sky=ctx.createLinearGradient(0,0,0,250);
-sky.addColorStop(0,'#63c8ef');
-sky.addColorStop(1,'#c9f6f7');
+sky.addColorStop(0,'#76559b');
+sky.addColorStop(.46,'#f68085');
+sky.addColorStop(.85,'#ffb65f');
+sky.addColorStop(1,'#ffe69d');
+const sunset=ctx.createRadialGradient(640,207,25,640,207,210);
+sunset.addColorStop(0,'#fff1ae');
+sunset.addColorStop(.5,'#ffdf7bad');
+sunset.addColorStop(1,'#ffd57c00');
 const waterGrade=ctx.createLinearGradient(0,250,0,720);
-waterGrade.addColorStop(0,'#36c7d9');
-waterGrade.addColorStop(.6,'#119fbd');
-waterGrade.addColorStop(1,'#087eaa');
+waterGrade.addColorStop(0,'#ec8a84');
+waterGrade.addColorStop(.1,'#8f78b3');
+waterGrade.addColorStop(.31,'#387ca4');
+waterGrade.addColorStop(.64,'#146b92');
+waterGrade.addColorStop(1,'#104367');
 const invite=new URLSearchParams(location.search).get('room');
 const matchServer=document.querySelector('meta[name="match-server"]').content.trim();
 const onPages=location.hostname.endsWith('.github.io');
@@ -89,6 +99,7 @@ soundButton.onclick=()=>{
 };
 
 function showLobby(text='') {
+  lastCount=goAt=0;
   drag=null;
   aimAngle=0;
   lobby.hidden=false;
@@ -175,6 +186,16 @@ function connect(request) {
 function acceptState(data) {
       if (data.phase!==state?.phase || practice) {
         phaseAt=performance.now();
+        if (data.phase==='countdown') {
+          lastCount=0;
+          goAt=0;
+        }
+        if (data.phase==='play' && lastCount && data.single) {
+          goAt=phaseAt;
+          lakeSound.play('go');
+          pulse([28,35,60]);
+          lastCount=0;
+        }
         if (data.winner===seat && ['round','finished'].includes(data.phase) && !data.forfeit) {
           lakeSound.play('round');
           pulse([35,50,35,60,90]);
@@ -322,7 +343,7 @@ function drawUi() {
       return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+(i===seat?'You':practice?'CPU':initials[i])+' · '+p.wins+' wins'+combo+'</span><div class="letters">'+letters+'</div></div>';
     }).join('<span class="round">Round '+(state.round+1)+'</span>');
   }
-  const playing=state?.phase==='play' || state?.single && state.phase==='round';
+  const playing=state?.phase==='play' || state?.single && ['round','countdown'].includes(state.phase);
   message.hidden=(!connecting&&!queued&&!room)||playing&&!pause&&!connecting;
   message.classList.toggle('result',!connecting && ['round','finished'].includes(state?.phase));
   if (connecting) return panel(token?'Reconnecting…':'Connecting…',token?'Your seat is held for 30 seconds.':'The lake may take a minute to wake up.');
@@ -349,7 +370,7 @@ function drawUi() {
     message.append(roomCode,copy);
   }
   message.classList.toggle('duel',state.phase==='countdown');
-  if (state.phase==='countdown') panel(String(Math.max(1,Math.ceil(state.left))),
+  if (state.phase==='countdown' && !state.single) panel(String(Math.max(1,Math.ceil(state.left))),
     state.single?'Catch the letter! Hit anything else and your rival scores.':
     state.chain?'Hold to aim. Lift to cast. Tap again to pull early!':
     state.duel?'Hold Reel, let go on red!':
@@ -482,28 +503,56 @@ function ellipse(x,y,rx,ry,color) {
 function paintSea(t) {
   ctx.fillStyle=sky;
   ctx.fillRect(0,0,1280,250);
+  ctx.fillStyle=sunset;
+  ctx.fillRect(420,0,440,250);
+  ellipse(640,199,70,70,'#fff3b3');
   const drift=reduced?0:Math.sin(t*.18)*26;
-  for (const x of [70,535,1140]) {
-    ellipse(x+drift,151,72,14,'#f6ffff');
-    ellipse(x+drift-15,137,30,22,'#f6ffff');
-    ellipse(x+drift+21,141,25,18,'#f6ffff');
+  for (const x of [70,464,835,1140]) {
+    const y=x<500?154:142;
+    ellipse(x+drift,y,74,9,'#ffe4bb');
+    ellipse(x+drift-15,y-7,30,15,'#ffe4bb');
+    ellipse(x+drift+21,y-5,25,11,'#ffe4bb');
   }
+  ctx.save();
+  ctx.filter='brightness(.74) saturate(.74)';
   ctx.drawImage(sea,0,-14,1280,327);
+  ctx.restore();
   ctx.fillStyle=waterGrade;
   ctx.fillRect(0,250,1280,470);
-  ctx.fillStyle='#82e6e6';
-  ctx.fillRect(0,250,1280,8);
+  ctx.fillStyle='#ffdaa2';
+  ctx.fillRect(0,250,1280,4);
+  const wave=reduced?0:t;
+  for (let row=0;row<15;row++) {
+    const y=255+row*6;
+    const wobble=Math.sin(wave*2.3+row*1.74);
+    const width=(1-row/16)*(84+21*wobble);
+    const x=640+Math.sin(row*4.2+wave*1.7)*18;
+    ellipse(x,y,width,2.2,'#ffdb88b5');
+    ellipse(x+width*.7,y+2,width*.55,1.2,'#fff5cb80');
+  }
   if (reduced) return;
   ctx.save();
-  ctx.globalAlpha=.22;
+  ctx.globalAlpha=.52;
   water?.(ctx,t);
   ctx.restore();
+  for(let layer=0;layer<3;layer++) {
+    ctx.beginPath();
+    const base=262+layer*13;
+    ctx.moveTo(0,base);
+    for(let x=0;x<=1280;x+=16) {
+      const y=base+Math.sin(x*.021+t*(1.8+layer*.2))*4+Math.sin(x*.035-t*2.8)*2;
+      ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=['#fff3ce94','#ffc2ac66','#acc7f05c'][layer];
+    ctx.lineWidth=2.4-layer*.44;
+    ctx.stroke();
+  }
   ctx.save();
   ctx.lineCap='round';
   for(let i=0;i<8;i++) {
     const x=(i*199+t*(9+i%3))%1300;
     const y=335+i*61%320;
-    const shimmer=.035+.035*Math.sin(t*2.2+i);
+    const shimmer=.068+.055*Math.sin(t*2.2+i);
     ctx.strokeStyle='rgba(204,255,239,'+shimmer+')';
     ctx.lineWidth=1.8;
     ctx.beginPath();
@@ -632,33 +681,31 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
   ctx.scale(face*size,size);
   if (reef.naturalWidth) {
     const sx=fish.kind*384;
-    const gold=fish.kind===2 && label;
-    if (gold) {
-      const shine=ctx.createRadialGradient(0,0,18,0,0,89);
-      shine.addColorStop(0,'#ffeb6eaf');
-      shine.addColorStop(1,'#ffdb4a00');
-      ellipse(0,0,89,89,shine);
-    }
+    const hero=fish.kind===0 && label;
     ctx.save();
-    ctx.translate(-30,12);
+    ctx.translate(-36,10);
     ctx.rotate(beat*.31);
     ctx.scale(1-.19*Math.cos(t*8+fish.id),1);
-    ctx.drawImage(reef,sx,384,384,384,-47,-32,58,64);
+    // Leave out the previous row's lower edge when rotating the tail.
+    ctx.drawImage(reef,sx,448,384,320,-46,-22,61,54);
     ctx.restore();
-    ctx.drawImage(reef,sx,0,384,384,-47,-51,109,100);
+    ctx.drawImage(reef,sx,0,384,384,-55,-63,110,100);
     ctx.save();
-    ctx.translate(20,26);
+    ctx.translate(18,19);
     ctx.rotate(beat*.39);
-    ctx.drawImage(reef,sx,768,384,384,-28,-7,34,30);
+    ctx.drawImage(reef,sx,768,384,384,-24,-10,31,32);
     ctx.restore();
-    if (!reduced && Math.sin(t*1.7+fish.id)>.994) ellipse([42,29,36][fish.kind],11,4,1.5,'#432343');
-    if (gold && !reduced) {
-      for(let i=0;i<4;i++) {
-        const a=t*2+i*1.57;
-        const px=Math.cos(a)*62,py=Math.sin(a)*39;
-        ellipse(px,py,2,5,'#fff68a');
-        ellipse(px,py,5,2,'#fff68a');
+    if (!reduced && Math.sin(t*1.8+fish.id)>.994) {
+      const eyes=hero?[21,41]:[13,34];
+      for(const eye of eyes) {
+        ellipse(eye,1,5.1,5.1,['#ff6600','#19a8fb','#5fe2a1'][fish.kind]);
+        ellipse(eye,2,4,1.1,'#243447');
       }
+    }
+    if (hero && !reduced) {
+      const sparkle=Math.max(0,Math.sin(t*3.2))**4;
+      ellipse(18,-33,2*sparkle,7*sparkle,'#fff9ae');
+      ellipse(18,-33,7*sparkle,2*sparkle,'#fff9ae');
     }
   } else ellipse(0,0,56,34,'#ffc85c');
   if (label) {
@@ -667,7 +714,7 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
     ctx.textBaseline='middle';
     ctx.font='bold 40px Trebuchet MS, sans-serif';
     ctx.fillStyle='#193658';
-    ctx.fillText(fish.letter.toUpperCase(),-face*10,20);
+    ctx.fillText(fish.letter.toUpperCase(),-face*12,11);
   }
   ctx.restore();
 }
@@ -734,14 +781,17 @@ function paintBoat(index,t,clock) {
   const elapsed=cast?clock-cast.at:local?clock-local.at:0;
   const delay=state?.castDelay||0;
   const flight=Math.max(0,elapsed-delay);
-  const holding=index===seat && drag && !cast && !local;
-  const windup=holding?Math.min(1,(performance.now()-drag.start)/170):0;
-  const action=!reduced && (holding || (cast||local) && elapsed<.44);
-  const pose=holding?Math.min(2,Math.floor(windup*3)):elapsed<.045?3:elapsed<.09?4:elapsed<.15?5:elapsed<.26?6:7;
+  const ready=state?.single && state.phase==='countdown';
+  const holding=ready || index===seat && drag && !cast && !local;
+  const windup=ready?Math.min(1,(3-state.left)*2.4):holding?Math.min(1,(performance.now()-drag.start)/170):0;
+  const action=ready || !reduced && (holding || (cast||local) && elapsed<.44);
+  const pose=ready?6:holding?Math.min(2,Math.floor(windup*3)):elapsed<.045?3:elapsed<.09?4:elapsed<.15?5:elapsed<.26?6:7;
   const flick=action?(holding?-windup:Math.sin(Math.min(1,elapsed/.38)*Math.PI)):0;
   const pull=holding?windup:action?Math.max(0,1-elapsed/.11):0;
-  const rodX=118+flick*26-pull*30;
-  const rodY=pond.tipY-270-48*Math.max(0,flick)-46*pull;
+  const beat=ready&&!reduced?Math.sin(Math.PI*(Math.ceil(state.left)-state.left))*windup:0;
+  const settle=!reduced && !drag && !cast && !local && goAt?Math.max(0,1-(performance.now()-goAt)/230):0;
+  const rodX=ready?104-beat*7:118+flick*26-pull*30-14*settle;
+  const rodY=ready?-100-windup*24-beat*12:pond.tipY-270-48*Math.max(0,flick)-46*pull-89*settle;
   const impactAge=state?.collision?clock-state.collision.at:1;
   const tug=!reduced && impactAge<.46?Math.sin(impactAge*25)*Math.exp(-5*impactAge)*1.6:
     cast?.bite && !reduced?Math.sin((clock-cast.bite)*24)*Math.exp(-5*(clock-cast.bite)):0;
@@ -751,7 +801,10 @@ function paintBoat(index,t,clock) {
   const length=lineLength(index,cast,local,clock,angle);
   const active=!!(state?.word && state.phase!=='finished');
   const endpoint=pond.hook(index,angle,length);
-  if (action && (holding || elapsed<delay)) {
+  if (ready || settle) {
+    endpoint.x=x+direction*(rodX+(reduced?0:Math.sin(t*5)*5));
+    endpoint.y=270+bob+rodY+pond.rest;
+  } else if (action && (holding || elapsed<delay)) {
     const swing=holding?1:1-elapsed/delay;
     endpoint.x+=direction*(rodX-118)*swing;
     endpoint.y+=(rodY+35+bob)*swing-36*Math.sin(Math.PI*swing);
@@ -860,15 +913,15 @@ function paintBoat(index,t,clock) {
   const comboAge=combo && !cast && !local && state.phase==='play'?clock-p.event.at:1;
   const jump=celebrating&&!reduced&&winAge<.85?Math.sin(winAge*Math.PI/.85)*28:
     !reduced && comboAge<.5?Math.sin(comboAge*Math.PI/.5)*13:0;
-  if (action) {
-    ctx.drawImage(throws,pose*384,index*384,384,384,-103,-158,158,162);
+  if (action || settle) {
+    ctx.drawImage(throws,(settle?7:pose)*384,index*384,384,384,-103,-158,158,162);
   } else if (pilots.naturalWidth) {
     const cheering=(celebrating || comboAge<.5)&&!reduced;
     const frame=reduced?0:cheering?Math.min(7,Math.floor(celebrating?winAge*7:comboAge*16)):Math.floor(t*2)%8;
     const row=index*2+Number(cheering);
     ctx.drawImage(pilots,frame*384,row*384,384,384,-103,-158-jump,158,162);
   }
-  const grip=action?grips[pose]:[254,278];
+  const grip=settle?grips[7]:action?grips[pose]:[254,278];
   const handX=-103+grip[0]*158/384;
   const handY=-158+grip[1]*162/384;
   const rod=new Path2D();
@@ -955,16 +1008,36 @@ function paintHazards(time) {
     ctx.save();
     ctx.translate(x,y);
     if (kind<3) {
-      fishSprite(animal,0,-9,time,.87,false);
+      if (!reduced) ctx.rotate(animal.direction*pulse*.08);
+      fishSprite(animal,0,-2,time,.9,false);
     } else {
       const sx=(kind-3)*384;
       ctx.save();
       ctx.translate(0,5);
-      ctx.rotate(.09*pulse);
-      ctx.scale(1+.06*pulse,1-.08*pulse);
+      ctx.rotate(.14*pulse);
+      ctx.scale(1+.09*pulse,1-.14*pulse);
       ctx.drawImage(creatures,sx,384,384,384,-48,-19,96,83);
       ctx.restore();
+      ctx.translate(0,pulse*3);
+      ctx.scale(1-.05*pulse,1+.05*pulse);
       ctx.drawImage(creatures,sx,0,384,384,-47,-55,94,70);
+      if (!reduced && Math.sin(time*1.6+animal.id)>.993) {
+        for (const eye of [-14,14]) {
+          ellipse(eye,-12,4,4,kind===3?'#ff1260':'#ad75ff');
+          ellipse(eye,-12,3.1,1.1,'#243447');
+        }
+      }
+    }
+    if (!reduced) {
+      const lift=(time*.7+animal.id*.24)%1;
+      const side=kind<3?-animal.direction:1;
+      for(let i=0;i<3;i++) {
+        const age=(lift+i*.33)%1;
+        const px=side*(38+age*28)+Math.sin(age*6)*4;
+        const py=12-age*54;
+        const radius=(1-age)*(2+i);
+        ellipse(px,py,radius,radius,'#e8feff99');
+      }
     }
     if (drag && Math.abs((x-pond.tips[seat])*Math.cos(aimAngle)-(y-pond.tipY)*Math.sin(aimAngle))<46) {
       ctx.strokeStyle='#ff725b';
@@ -1045,6 +1118,48 @@ function paintCollision(clock) {
   const rise=reduced?0:age*55;
   ctx.strokeText(label,0,-48-rise);
   ctx.fillText(label,0,-48-rise);
+  ctx.restore();
+}
+
+function paintCountdown(now) {
+  if (!state?.single || connecting || state.players.some(p=>!p.online)) return;
+  const counting=state.phase==='countdown';
+  const goAge=(now-goAt)/1000;
+  if (!counting && (state.phase!=='play' || !goAt || goAge>.42)) return;
+  const digit=Math.max(1,Math.ceil(state.left));
+  if (counting && digit!==lastCount) {
+    lastCount=digit;
+    lakeSound.play('tick',digit);
+    pulse(digit===1?34:19);
+  }
+  const age=counting?digit-state.left:goAge;
+  const pop=reduced?0:Math.max(0,1-age*3.6);
+  ctx.save();
+  ctx.translate(640,374);
+  ctx.scale(1+pop*.28,1+pop*.28);
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.font='bold 106px Trebuchet MS, sans-serif';
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#293458';
+  ctx.lineWidth=14;
+  ctx.fillStyle=counting?'#fff6bc':'#b8ff90';
+  const text=counting?String(digit):'GO!';
+  ctx.strokeText(text,0,0);
+  ctx.fillText(text,0,0);
+  if (!reduced) {
+    const radius=62+age*90;
+    ctx.globalAlpha=Math.max(0,1-age*2.6);
+    ctx.strokeStyle='#ffe585';
+    ctx.lineWidth=5;
+    ctx.beginPath();
+    ctx.arc(0,0,radius,0,Math.PI*2);
+    ctx.stroke();
+    for (let i=0;i<8;i++) {
+      ctx.rotate(Math.PI/4);
+      ellipse(radius+10,0,10,3,'#fff5ab');
+    }
+  }
   ctx.restore();
 }
 
@@ -1182,6 +1297,7 @@ function frame(now) {
   for(const index of [0,1]) paintBoat(index,time,clock);
   paintCollision(clock);
   paintFoul();
+  paintCountdown(now);
   if (!lobby.hidden || state?.phase==='countdown' && !message.hidden) paintVersus(time);
   if (!reduced && state?.phase==='finished' && !state.forfeit) {
     const age=(now-phaseAt)/1000;

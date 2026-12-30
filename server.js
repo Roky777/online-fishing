@@ -14,7 +14,7 @@ const files = new Map([
   ['/pilots.webp','pilots.webp'],['/pilots-hd.webp','pilots-hd.webp'],['/arena.webp','arena.webp'],
   ['/throw.webp','throw.webp'],
   ['/reef.webp','reef.webp'],['/isles.webp','isles.webp'],
-  ['/creatures.webp','creatures.webp'],
+  ['/creatures.webp','creatures.webp'],['/sunfish.webp','sunfish.webp'],
   ['/arena.mp3','arena.mp3'],['/water.js','water.js']
 ]);
 const types = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg'};

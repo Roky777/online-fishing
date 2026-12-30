@@ -40,10 +40,18 @@ test('one letter and one fish remain in play until a boat lands it',()=>{
   for(let i=0;i<60 && game.phase==='play';i++) pond.update(game,1/60);
   assert.equal(player.wins,1);
   assert.equal(game.phase,'round');
-  for(let i=0;i<80;i++) pond.update(game,1/60);
+  for(let i=0;i<60;i++) pond.update(game,1/60);
+  assert.equal(game.phase,'countdown');
   assert.equal(game.fish.length,1);
   assert.equal(game.fish[0].letter,letter);
   assert.equal(player.wins,1);
+  for (const digit of [3,2,1]) {
+    assert.equal(Math.ceil(game.left),digit);
+    assert.equal(pond.cast(game,0,2,0),false);
+    for(let i=0;i<60;i++) pond.update(game,1/60);
+  }
+  assert.equal(game.phase,'play');
+  assert.equal(pond.cast(game,0,2,0),true);
 });
 
 test('a direct collision frees a hooked fish and rebounds both casts',()=>{

@@ -67,6 +67,17 @@ const lakeSound = (() => {
   }
   function play(cue,intensity=1) {
     if (!on || context?.state!=='running' || document.hidden) return;
+    if (cue==='tick') {
+      const frequency=[0,740,555,440][intensity];
+      ping(frequency,frequency*.99,.21,.22);
+      ping(frequency*2,frequency*1.98,.067,.16,.018);
+      rustle({from:1900,to:350,volume:.12,duration:.09});
+    }
+    if (cue==='go') {
+      ping(880,880,.18,.23);
+      ping(1320,1290,.13,.26,.07);
+      rustle({from:630,to:3020,volume:.21,duration:.24});
+    }
     if (cue==='foul') {
       ping(560,390,.16,.15);
       ping(330,220,.15,.22,.14);

@@ -150,7 +150,7 @@ function award(match,seat) {
   player.wins++;
   match.winner=seat;
   match.phase=player.wins===goal?'finished':'round';
-  match.left=1.25;
+  match.left=.95;
   for (const p of match.players) p.cast=null;
 }
 
@@ -182,7 +182,7 @@ function checkHazards(match,paths) {
   }
   if (tie) {
     match.phase='round';
-    match.left=1.25;
+    match.left=.95;
     for (const p of match.players) p.cast=null;
   } else award(match,1-seat);
   return true;
@@ -199,8 +199,13 @@ function update(match,dt) {
         match.foul=null;
         match.winner=null;
         spawnFish(match);
+        match.left=3;
+        match.phase='countdown';
+        for (const player of match.players) player.event=null;
+      } else {
+        match.phase='play';
+        match.left=0;
       }
-      match.phase='play';
     }
     return;
   }
