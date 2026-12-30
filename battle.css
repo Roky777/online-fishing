@@ -10,7 +10,7 @@
   --pink: #ff9dba;
 }
 * { box-sizing: border-box; }
-body { margin: 0; overflow: hidden; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 button, input { font: inherit; }
 button {
   touch-action: manipulation;
@@ -35,17 +35,37 @@ button.primary {
   box-shadow: 0 4px #b46b45, 0 7px 14px #0c20348a;
 }
 [hidden] { display: none !important; }
-#lake { position: relative; width: 100vw; height: 100dvh; isolation: isolate; overflow: hidden; touch-action: manipulation; }
-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+#lake {
+  --edge-left: max(12px, env(safe-area-inset-left));
+  --edge-right: max(12px, env(safe-area-inset-right));
+  --edge-top: max(8px, env(safe-area-inset-top));
+  --edge-bottom: max(12px, env(safe-area-inset-bottom));
+  position: relative;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: manipulation;
+  background: #122b48;
+}
+#lake:fullscreen { width: 100%; height: 100%; }
+#view { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 header {
   display: flex;
   justify-content: space-between;
   position: absolute;
-  inset: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+  inset: var(--edge-top) var(--edge-right) auto var(--edge-left);
   z-index: 3;
+  pointer-events: none;
 }
+header button { pointer-events: auto; }
+.toolbar { display: flex; gap: 6px; margin-left: auto; }
 #sound, #leave, #vibrate { font-size: clamp(11px, 2.7dvh, 15px); }
-#sound { margin-left: auto; }
+#fullscreen { display: grid; place-items: center; flex: 0 0 44px; padding: 0; }
+#fullscreen svg { width: 23px; height: 23px; }
+#fullscreen .collapse, #fullscreen.is-fullscreen .expand { display: none; }
+#fullscreen.is-fullscreen .collapse { display: initial; }
 #sound[aria-pressed="false"], #vibrate[aria-pressed="false"] { background: #263b52; color: #c9dae4; }
 .panel {
   position: absolute;
@@ -54,7 +74,7 @@ header {
   top: 52%;
   transform: translate(-50%, -50%);
   width: min(88vw, 440px);
-  max-height: 88dvh;
+  max-height: calc(100% - var(--edge-top) - var(--edge-bottom) - 14px);
   overflow: auto;
   text-align: center;
   padding: clamp(13px, 3dvh, 29px) clamp(16px, 2.5vw, 35px);
@@ -63,7 +83,7 @@ header {
   background: radial-gradient(ellipse at 50% 0, #3a5775, #162d4b 61%, #102540);
   box-shadow: inset 0 1px #ffffff26, 0 6px #10213b, 0 12px 36px #071e446e;
 }
-#lobby { width: clamp(290px, 43vw, 555px); overflow: visible; }
+#lobby { width: min(92vw, clamp(290px, 43vw, 555px)); overflow: visible; }
 .loaded #lobby::before {
   content: "VS";
   position: absolute;
@@ -162,7 +182,10 @@ input::placeholder { text-transform: none; }
   align-items: center;
   gap: clamp(4px, 1.5vw, 18px);
   position: absolute;
-  inset: max(8px, env(safe-area-inset-top)) clamp(83px, 18vw, 230px) auto;
+  inset: var(--edge-top) max(clamp(93px, 17vw, 230px), calc(var(--edge-right) + var(--toolbar-width, 68px) + 8px)) auto
+    max(clamp(77px, 17vw, 230px), calc(var(--edge-left) + 66px));
+  max-width: 980px;
+  margin-inline: auto;
 }
 .score {
   display: grid;
@@ -216,8 +239,8 @@ input::placeholder { text-transform: none; }
 #cast {
   touch-action: none;
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
   z-index: 2;
   min-width: min(20vw, 135px);
   font-size: clamp(13px, 4.6dvh, 27px);
@@ -227,15 +250,15 @@ input::placeholder { text-transform: none; }
 #cast.tug.sweet, #cast.boost { background: linear-gradient(#fff1b3, #ffc648); box-shadow: 0 4px #946447, 0 0 22px #ffdc8aba; }
 #vibrate {
   position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: max(12px, env(safe-area-inset-left));
+  bottom: var(--edge-bottom);
+  left: var(--edge-left);
   z-index: 3;
 }
 #guide, #tension {
   position: absolute;
   z-index: 1;
   left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: var(--edge-bottom);
   translate: -50% 0;
   margin: 0;
   width: max-content;
@@ -279,11 +302,41 @@ input::placeholder { text-transform: none; }
   box-shadow: 0 0 0 1px #25304a;
 }
 .rotate { display: none; }
+#screen-status {
+  position: absolute;
+  z-index: 4;
+  inset: calc(var(--edge-top) + 52px) var(--edge-right) auto auto;
+  max-width: min(80%, 290px);
+  margin: 0;
+  padding: .55em .8em;
+  border-radius: .7em;
+  background: #142d4c;
+  color: var(--paper);
+  pointer-events: none;
+}
 @media (max-height: 340px) and (orientation: landscape) {
   #lobby { padding-block: 10px; }
   .actions, form { margin-top: 6px; }
   #lobby p { margin: .34em 0; }
-  #scoreboard { inset-inline: 83px; }
+  #sound, #leave, #vibrate { padding-inline: .65em; }
+  #cast { padding-inline: .65em; }
+}
+@media (max-height: 275px) and (orientation: landscape) {
+  #lobby, #message { overflow: auto; top: 53%; }
+  #lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    column-gap: 10px;
+    width: min(calc(100% - var(--edge-left) - var(--edge-right)), 420px);
+  }
+  #lobby h1, #lobby p, #retry { grid-column: 1 / -1; }
+  #join { flex-direction: column; }
+  #join input { width: 100%; min-height: 44px; flex: none; }
+  .loaded #lobby::before { display: none; }
+  #lobby h1 { font-size: 24px; }
+  #lake:has(#lobby:not([hidden])) #vibrate { top: var(--edge-top); bottom: auto; }
+  #guide, #tension { max-width: 39vw; }
+  #message.result { top: 53%; }
 }
 @media (orientation: portrait) {
   .rotate {
@@ -293,12 +346,11 @@ input::placeholder { text-transform: none; }
     text-align: center;
     font-weight: 700;
     margin: 0;
-    padding: .55em;
+    padding: .55em .55em calc(.55em + env(safe-area-inset-bottom));
     color: var(--ink);
     background: var(--paper);
     z-index: 4;
   }
-  #lobby { max-width: 92vw; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loaded #lobby::before, #message.searching::before { animation: none; }

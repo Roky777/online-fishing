@@ -6,14 +6,22 @@
   <meta name="theme-color" content="#129eb1">
   <meta name="match-server" content="wss://sparky-online-fishing.onrender.com/match">
   <title>Sparky’s Fishing Battle</title>
-  <link rel="stylesheet" href="battle.css?v=duel16">
+  <link rel="stylesheet" href="battle.css?v=landscape17">
 </head>
 <body>
   <main id="lake" aria-label="Sparky’s Fishing Battle">
     <canvas width="1280" height="720" id="view" aria-hidden="true"></canvas>
     <header>
       <button id="leave" hidden>Leave</button>
-      <button id="sound" aria-label="Music and sound effects" aria-pressed="true">Sound on</button>
+      <div class="toolbar">
+        <button id="sound" aria-label="Music and sound effects" aria-pressed="true">Sound on</button>
+        <button id="fullscreen" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path class="expand" d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
+            <path class="collapse" d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>
+          </svg>
+        </button>
+      </div>
     </header>
     <section id="scoreboard" aria-label="Match score" hidden></section>
     <section id="lobby" class="panel" aria-labelledby="title">
@@ -41,6 +49,7 @@
       </div>
     </div>
     <p class="rotate">Rotate your screen to play.</p>
+    <p id="screen-status" role="status" hidden></p>
     <button id="vibrate" hidden aria-pressed="true">Haptics on</button>
     <button id="cast" class="primary" hidden>Aim</button>
   </main>
@@ -48,6 +57,6 @@
   <script src="lake-sound.js?v=duel16" defer></script>
   <script src="lake-effects.js?v=feel15" defer></script>
   <script src="water.js?v=ships13" defer></script>
-  <script src="battle.js?v=duel16" defer></script>
+  <script src="battle.js?v=landscape17" defer></script>
 </body>
 </html>

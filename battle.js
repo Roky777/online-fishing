@@ -2,6 +2,10 @@
 
 const canvas=document.querySelector('#view');
 const ctx=canvas.getContext('2d');
+const lake=document.querySelector('#lake');
+const worldWidth=canvas.width;
+const worldHeight=canvas.height;
+const viewport={scale:1,left:0,top:0,right:worldWidth,bottom:worldHeight};
 const lobby=document.querySelector('#lobby');
 const message=document.querySelector('#message');
 const score=document.querySelector('#scoreboard');
@@ -15,6 +19,9 @@ tensionWindow.style.right=`${100*(1-pond.tug.close/pond.tug.end)}%`;
 const castButton=document.querySelector('#cast');
 const leaveButton=document.querySelector('#leave');
 const soundButton=document.querySelector('#sound');
+const fullscreenButton=document.querySelector('#fullscreen');
+const screenStatus=document.querySelector('#screen-status');
+const toolbar=document.querySelector('.toolbar');
 const error=document.querySelector('#error');
 const code=document.querySelector('#code');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -33,6 +40,78 @@ const vibration=document.querySelector('#vibrate');
 let boostedCast,practice;
 let reelInput;
 let drag,aimAngle=0;
+
+function resizeLake() {
+  const {width,height}=canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  const scale=Math.min(width/worldWidth,height/worldHeight);
+  const left=(worldWidth-width/scale)/2;
+  const top=(worldHeight-height/scale)/2;
+  const density=Math.min(window.devicePixelRatio||1,2,Math.sqrt(4500000/(width*height)));
+  const pixelsWide=Math.max(1,Math.round(width*density));
+  const pixelsHigh=Math.max(1,Math.round(height*density));
+  if (canvas.width!==pixelsWide) canvas.width=pixelsWide;
+  if (canvas.height!==pixelsHigh) canvas.height=pixelsHigh;
+  if (drag && (scale!==viewport.scale || left!==viewport.left || top!==viewport.top)) {
+    aimAngle=drag.angle;
+    drag=null;
+    drawUi();
+  }
+  Object.assign(viewport,{scale,left,top,right:worldWidth-left,bottom:worldHeight-top});
+  const sx=pixelsWide*scale/width;
+  const sy=pixelsHigh*scale/height;
+  ctx.setTransform(sx,0,0,sy,-left*sx,-top*sy);
+}
+
+function worldPoint(clientX,clientY) {
+  const bounds=canvas.getBoundingClientRect();
+  return {
+    x:viewport.left+(clientX-bounds.left)/viewport.scale,
+    y:viewport.top+(clientY-bounds.top)/viewport.scale
+  };
+}
+
+const enterFullscreen=lake.requestFullscreen||lake.webkitRequestFullscreen||lake.webkitRequestFullScreen;
+const exitFullscreen=document.exitFullscreen||document.webkitExitFullscreen||document.webkitCancelFullScreen;
+const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||document.webkitCurrentFullScreenElement;
+let screenNoticeTimer;
+
+function syncFullscreen() {
+  const active=fullscreenElement()===lake;
+  const label=active?'Exit fullscreen':'Enter fullscreen';
+  fullscreenButton.hidden=!enterFullscreen || !exitFullscreen ||
+    (document.fullscreenEnabled??document.webkitFullscreenEnabled)===false;
+  fullscreenButton.classList.toggle('is-fullscreen',active);
+  fullscreenButton.setAttribute('aria-label',label);
+  fullscreenButton.title=label;
+}
+
+function fullscreenUnavailable() {
+  clearTimeout(screenNoticeTimer);
+  screenStatus.textContent='This browser could not switch to fullscreen.';
+  screenStatus.hidden=false;
+  screenNoticeTimer=setTimeout(()=>{ screenStatus.hidden=true; },3500);
+}
+
+fullscreenButton.onclick=async()=>{
+  screenStatus.hidden=true;
+  try {
+    if (fullscreenElement()===lake) await exitFullscreen.call(document);
+    else await enterFullscreen.call(lake);
+  } catch { fullscreenUnavailable(); }
+};
+for (const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,syncFullscreen);
+for (const event of ['fullscreenerror','webkitfullscreenerror']) document.addEventListener(event,fullscreenUnavailable);
+syncFullscreen();
+
+const layoutObserver=new ResizeObserver(()=>{
+  lake.style.setProperty('--toolbar-width',`${toolbar.getBoundingClientRect().width}px`);
+  resizeLake();
+});
+layoutObserver.observe(lake);
+layoutObserver.observe(toolbar);
+window.addEventListener('resize',resizeLake);
+resizeLake();
 vibration.hidden=typeof navigator.vibrate!=='function';
 vibration.onclick=()=>{
   const enabled=vibration.getAttribute('aria-pressed')!=='true';
@@ -488,15 +567,13 @@ function legacySwing(time,index) {
 }
 
 function updateAim(event) {
-  const bounds=canvas.getBoundingClientRect();
-  const dx=(event.clientX-drag.x)*canvas.width/bounds.width;
+  const dx=(event.clientX-drag.x)/viewport.scale;
   if (!drag.moved && Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<8) return;
   drag.moved=true;
   if (drag.button) {
     aimAngle=Math.max(-pond.maxAngle,Math.min(pond.maxAngle,drag.angle+dx/330));
   } else {
-    const x=(event.clientX-bounds.left)*canvas.width/bounds.width;
-    const y=(event.clientY-bounds.top)*canvas.height/bounds.height;
+    const {x,y}=worldPoint(event.clientX,event.clientY);
     aimAngle=pond.aim(x-pond.tips[seat],Math.max(65,y-pond.tipY));
   }
 }
@@ -555,11 +632,16 @@ function ellipse(x,y,rx,ry,color) {
 }
 
 function paintSea(t) {
+  ctx.save();
+  // Extend scenery to the window edges while keeping a uniform scale for anything players can hit.
+  const spread=(viewport.right-viewport.left)/worldWidth;
+  ctx.translate(viewport.left,0);
+  ctx.scale(spread,1);
   ctx.fillStyle=sky;
-  ctx.fillRect(0,0,1280,250);
+  ctx.fillRect(0,viewport.top,worldWidth,250-viewport.top);
   ctx.fillStyle=sunset;
   ctx.fillRect(420,0,440,250);
-  ellipse(640,199,70,70,'#fff3b3');
+  ellipse(640,199,70/spread,70,'#fff3b3');
   const drift=reduced?0:Math.sin(t*.18)*26;
   for (const x of [70,464,835,1140]) {
     const y=x<500?154:142;
@@ -572,7 +654,7 @@ function paintSea(t) {
   ctx.drawImage(sea,0,-14,1280,327);
   ctx.restore();
   ctx.fillStyle=waterGrade;
-  ctx.fillRect(0,250,1280,470);
+  ctx.fillRect(0,250,worldWidth,viewport.bottom-250);
   ctx.fillStyle=waterLight;
   ctx.fillRect(0,250,1280,470);
   ctx.fillStyle='#ffdaa2';
@@ -586,10 +668,16 @@ function paintSea(t) {
     ellipse(x,y,width,2.2,'#ffdb88b5');
     ellipse(x+width*.7,y+2,width*.55,1.2,'#fff5cb80');
   }
-  paintReeds(wave);
-  if (reduced) return;
+  paintReeds(wave,viewport.bottom-worldHeight);
+  if (reduced) {
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.globalAlpha=.52;
+  ctx.translate(0,248);
+  ctx.scale(1,(viewport.bottom-248)/(worldHeight-248));
+  ctx.translate(0,-248);
   water?.(ctx,t);
   ctx.restore();
   for(let layer=0;layer<4;layer++) {
@@ -629,12 +717,13 @@ function paintSea(t) {
     const y=666-(t*(19+i%4*4)+i*73)%356;
     ellipse(30+i*118+Math.sin(t+i)*8,y,2+i%3,2+i%3,'#ccfffa59');
   }
+  ctx.restore();
 }
 
-function paintReeds(time) {
+function paintReeds(time,offset) {
   for (const [x,y,side,size] of [[8,714,1,1],[91,751,1,.77],[1240,732,-1,.93],[1172,758,-1,.63]]) {
     ctx.save();
-    ctx.translate(x,y);
+    ctx.translate(x,y+offset);
     ctx.scale(side*size,size);
     for(let i=0;i<6;i++) {
       const root=i*10;
@@ -824,11 +913,7 @@ function scoreMarker(index,wins) {
   const marker=score.querySelectorAll('.score')[index]?.querySelectorAll('.won')[wins-1];
   if (!marker) return null;
   const bounds=marker.getBoundingClientRect();
-  const view=canvas.getBoundingClientRect();
-  return {
-    x:(bounds.left+bounds.width/2-view.left)*canvas.width/view.width,
-    y:(bounds.top+bounds.height/2-view.top)*canvas.height/view.height
-  };
+  return worldPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2);
 }
 
 function syncFeedback(clock) {
@@ -1501,7 +1586,7 @@ function paintVersus(time) {
   ctx.save();
   ctx.globalAlpha=intro?1:Math.min(1,Math.max(0,(.86-elapsed)*6));
   ctx.fillStyle='#071c3e89';
-  ctx.fillRect(0,0,1280,720);
+  ctx.fillRect(viewport.left,viewport.top,viewport.right-viewport.left,viewport.bottom-viewport.top);
   for(const i of [0,1]) {
     ctx.save();
     ctx.translate(i?1280:0,0);
@@ -1513,10 +1598,10 @@ function paintVersus(time) {
     gradient.addColorStop(1,i?'#ff747f':'#18b4d3');
     ctx.fillStyle=gradient;
     ctx.beginPath();
-    ctx.moveTo(0,0);
-    ctx.lineTo(444,0);
-    ctx.lineTo(277,720);
-    ctx.lineTo(0,720);
+    ctx.moveTo(viewport.left,viewport.top);
+    ctx.lineTo(444-viewport.top*.232,viewport.top);
+    ctx.lineTo(444-viewport.bottom*.232,viewport.bottom);
+    ctx.lineTo(viewport.left,viewport.bottom);
     ctx.fill();
     ctx.clip();
     const halo=ctx.createRadialGradient(174,348,35,174,348,276);
