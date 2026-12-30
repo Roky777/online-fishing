@@ -67,6 +67,11 @@ const lakeSound = (() => {
   }
   function play(cue,intensity=1) {
     if (!on || context?.state!=='running' || document.hidden) return;
+    if (cue==='clash') {
+      ping(990,640,.16,.16);
+      ping(1640,1140,.1,.2,.025);
+      rustle({from:1800,to:700,volume:.24,duration:.18});
+    }
     if (cue==='boost') {
       rustle({from:450,to:3600,volume:.23,duration:.22});
       ping(475,920,.14,.16);

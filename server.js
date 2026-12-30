@@ -59,7 +59,7 @@ function send(socket,data) {
 
 function addPlayer(room,socket) {
   const seat=room.players.length;
-  const p={token:randomBytes(24).toString('base64url'),socket,ready:false,wins:0,index:0,cast:null,event:null,seen:Date.now()};
+  const p={token:randomBytes(24).toString('base64url'),socket,ready:false,wins:0,cast:null,event:null,seen:Date.now()};
   room.players.push(p);
   attach(room,seat,socket);
 }
@@ -77,7 +77,7 @@ function attach(room,seat,socket) {
 function createRoom(quick) {
   let code;
   do { code=randomBytes(3).toString('hex').toUpperCase(); } while(rooms.has(code));
-  const room={code,quick,phase:'lobby',players:[],round:0,offset:Math.floor(Math.random()*6),t:0,left:0,fish:[],word:'',winner:null};
+  const room={code,quick,phase:'lobby',players:[],round:0,offset:Math.floor(Math.random()*8),t:0,left:0,fish:[],word:'',winner:null};
   rooms.set(code,room);
   return room;
 }
@@ -164,12 +164,11 @@ sockets.on('connection',socket=>{
 
 function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
-    arena:true,manualAim:true,duel:true,chain:true,castDelay:pond.castDelay,overtime:room.overtime,
+    arena:true,manualAim:true,duel:true,chain:true,single:true,castDelay:pond.castDelay,collision:room.collision,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
-    fish:room.fish.filter(f=>f.spawnAt<=room.t).map(({id,letter,x,y,kind,direction,speed})=>
-      ({id,letter,x:Math.round(x),y:Math.round(y),kind,direction,speed})),
-    players:room.players.map(({ready,socket,until,wins,index,cast,event,streak,points,letters})=>
-      ({ready,online:!!socket,until,wins,index,cast,event,streak,points,letters}))};
+    fish:room.fish,
+    players:room.players.map(({ready,socket,until,wins,cast,event})=>
+      ({ready,online:!!socket,until,wins,cast,event}))};
 }
 
 let last=performance.now();

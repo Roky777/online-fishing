@@ -26,120 +26,78 @@ test('the server uses the released angle and rejects invalid directions',()=>{
   assert.equal(pond.aim(-500,1),-pond.maxAngle);
 });
 
-function launch(game,fish) {
-  game.fish=fish.map(([letter,kind],id)=>({
-    id,letter,kind,lane:id,x:pond.tips[0],y:340+id*56,depth:340+id*56,
-    speed:0,direction:1,spawnAt:0
-  }));
-  assert.equal(pond.cast(game,0,7,0),true);
-}
-
-function land(game) {
-  for(let i=0;i<100 && game.players[0].cast;i++) pond.update(game,1/60);
-  assert.equal(game.players[0].cast,null);
-}
-
-test('the automatic return lands three different letters and counts a gold fish twice',()=>{
+test('one letter and one fish remain in play until a boat lands it',()=>{
   const game=duel();
+  const letter=game.word;
   const player=game.players[0];
-  launch(game,[['s',2],['s',0],['i',0],['h',1],['f',0]]);
-  land(game);
-  assert.equal(player.points,50);
-  assert.deepEqual(player.letters,[false,true,true,true]);
-  assert.equal(player.event.catch.length,3);
-  assert.equal(player.index,3);
-  launch(game,[['f',0]]);
-  land(game);
-  assert.equal(player.points,75);
-  assert.equal(player.event.complete,true);
-  assert.equal(player.index,0);
-  assert.equal(game.phase,'play');
-});
-
-test('a second tap turns the hook around early and ignores stale commands',()=>{
-  const game=duel();
-  launch(game,[['f',0],['i',1]]);
-  const player=game.players[0];
-  for(let i=0;i<40 && !player.cast.catch.length;i++) pond.update(game,1/60);
-  assert.equal(player.cast.catch.length,1);
-  assert.equal(pond.pull(game,0,6),false);
-  assert.equal(pond.pull(game,0,7),true);
-  assert.equal(pond.pull(game,0,7),false);
-  const before=player.cast.length;
-  pond.update(game,1/60);
-  assert(player.cast.length<before);
-  land(game);
-  assert.equal(player.points,10);
-  assert(game.t<.6);
-});
-
-test('an automatic return keeps moving through a catch on the way up',()=>{
-  const game=duel();
-  launch(game,[['h',0]]);
-  const player=game.players[0];
-  player.cast.down=false;
-  player.cast.length=130;
-  pond.update(game,1/60);
-  assert.equal(player.cast.catch.length,1);
-  const before=player.cast.length;
-  pond.update(game,1/60);
-  assert(player.cast.length<before);
-  land(game);
-  assert.equal(player.points,10);
-});
-
-test('a wrong-only cast loses five points once and can immediately cast again',()=>{
-  const game=duel();
-  launch(game,[['p',0],['m',1]]);
-  land(game);
-  assert.equal(game.players[0].points,-5);
-  assert.equal(pond.cast(game,0,8),true);
-});
-
-test('the clock awards a lead or sends a tie to the next correct catch',()=>{
-  const game=duel();
-  game.t=pond.roundTime;
-  game.players[1].index=1;
-  game.players[1].points=0;
-  game.players[0].points=-5;
-  pond.update(game,1/60);
-  assert.equal(game.winner,1);
+  game.fish=[{id:0,letter,x:407,y:520,direction:1,kind:0,spawnAt:0,speed:0}];
+  assert(pond.cast(game,0,1,0));
+  for(let i=0;i<60 && !player.cast?.fish;i++) pond.update(game,1/60);
+  assert.equal(game.fish.length,0);
+  assert.equal(player.cast.fish.letter,letter);
+  assert.equal(player.wins,0);
+  for(let i=0;i<60 && game.phase==='play';i++) pond.update(game,1/60);
+  assert.equal(player.wins,1);
   assert.equal(game.phase,'round');
-  const tied=duel();
-  tied.t=pond.roundTime;
-  pond.update(tied,1/60);
-  assert.equal(tied.overtime,true);
-  tied.players[0].cast={seq:1,catch:[{letter:'f'}],bite:tied.t-1,length:pond.rest+1,angle:0,down:false};
-  pond.update(tied,1/60);
-  assert.equal(tied.winner,0);
-  assert.equal(tied.players[0].points,10);
-  assert.equal(tied.players[0].event.delta,10);
-  assert.equal(tied.phase,'round');
+  for(let i=0;i<80;i++) pond.update(game,1/60);
+  assert.equal(game.fish.length,1);
+  assert.equal(game.fish[0].letter,letter);
+  assert.equal(player.wins,1);
 });
 
-test('the earlier hook takes a contested fish even when both reach it in the same tick',()=>{
-  const player=()=>({socket:{},wins:0,index:0});
-  const game={players:[player(),player()],round:0};
+test('a direct collision frees a hooked fish and rebounds both casts',()=>{
+  const game=duel();
+  const angle=.7;
+  const length=233/Math.sin(angle);
+  const [a,b]=game.players;
+  a.cast={seq:1,angle,length,at:-1,down:false,fish:{id:0,letter:game.word,speed:150,kind:0}};
+  b.cast={seq:2,angle:-angle,length,at:-1,down:true};
+  pond.update(game,1/60);
+  assert.equal(game.collision.type,'bump');
+  assert.equal(game.fish.length,1);
+  assert.equal(a.cast.fish,null);
+  assert.equal(b.cast.down,false);
+  assert.equal(a.wins,0);
+  for(let i=0;i<60;i++) pond.update(game,1/60);
+  assert.equal(a.cast,null);
+  assert.equal(b.cast,null);
+  assert.equal(game.fish.length,1);
+});
+
+test('crossed lines knot even when the hooks are far apart',()=>{
+  const game=duel();
+  const [a,b]=game.players;
+  a.cast={seq:1,angle:.74,length:440,at:-1,down:true};
+  b.cast={seq:2,angle:-.74,length:440,at:-1,down:true};
+  pond.update(game,1/60);
+  assert.equal(game.collision.type,'knot');
+  assert.equal(game.collision.x,640);
+  const length=a.cast.length;
+  for(let i=0;i<20;i++) pond.update(game,1/60);
+  assert.equal(a.cast.length,length);
+  assert.equal(pond.pull(game,0,1),false);
+  for(let i=0;i<45;i++) pond.update(game,1/60);
+  assert.equal(a.cast,null);
+  assert.equal(b.cast,null);
+});
+
+test('early pull works once and a third landing wins the match',()=>{
+  const game=duel();
+  const player=game.players[1];
+  assert(pond.cast(game,1,3,0));
+  for(let i=0;i<16;i++) pond.update(game,1/60);
+  assert.equal(pond.pull(game,1,2),false);
+  assert.equal(pond.pull(game,1,3),true);
+  assert.equal(pond.pull(game,1,3),false);
+  player.wins=2;
+  player.cast.fish={letter:game.word,kind:0};
+  for(let i=0;i<15;i++) pond.update(game,1/60);
+  assert.equal(game.phase,'finished');
+  assert.equal(game.winner,1);
+  assert.equal(player.wins,3);
   pond.startRound(game);
-  game.phase='play';
-  const angle=.72;
-  const x=640;
-  const distance=(x-pond.tips[0])/Math.sin(angle);
-  const {y}=pond.hook(0,angle,distance);
-  game.fish=[{id:0,x,y,depth:y,lane:0,letter:'s',kind:0,speed:0,direction:1,spawnAt:0}];
-  game.players[0].cast={seq:1,angle,length:distance-40,down:true,catch:[],at:-pond.castDelay};
-  game.players[1].cast={seq:2,angle:-angle,length:distance-35,down:true,catch:[],at:-pond.castDelay};
-  pond.update(game,1/60);
-  assert.equal(game.players[0].cast.catch.length,0);
-  assert.equal(game.players[1].cast.catch[0].letter,'s');
-  assert(game.fish[0].spawnAt>game.t);
-  assert.equal(game.players[0].cast.contested,true);
-  const length=game.players[1].cast.length;
-  pond.update(game,1/60);
-  assert(game.players[1].cast.length>length);
-  assert.equal(pond.pull(game,1,2),true);
-  for (let i=0;i<8;i++) pond.update(game,1/60);
-  assert(game.players[1].cast.length<length);
+  assert.equal(player.wins,0);
+  assert.equal(game.fish.length,1);
 });
 
 test('an absent opponent freezes the pond clock and keeps the hooks in place',()=>{

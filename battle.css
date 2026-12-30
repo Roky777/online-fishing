@@ -170,6 +170,12 @@ kbd { font:inherit; font-size:.63em; opacity:.75; }
 .letters .pending { background:#fff7cf; color:#253c59; }
 .score.blue { border-color:#5adbff; }
 .score.rose { border-color:#ff84b2; }
+.marks { display:flex; gap:.4em; }
+.marks i {
+  display:block; width:clamp(13px,4.6dvh,26px); aspect-ratio:1;
+  border-radius:50%; background:#153d5d; border:2px solid #addef2;
+}
+.marks .won { background:#ffcc43; border-color:#fff7cb; animation:letter .32s ease-out; }
 .round { background:#122b4c; border:2px solid #ffe38e; }
 #practice { background:#19736d; }
 #cast.boost {
