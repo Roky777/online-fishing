@@ -9,6 +9,7 @@ function duel() {
   pond.startRound(game);
   game.phase='play';
   game.fish=[];
+  game.hazards=[];
   return game;
 }
 
@@ -98,6 +99,20 @@ test('early pull works once and a third landing wins the match',()=>{
   pond.startRound(game);
   assert.equal(player.wins,0);
   assert.equal(game.fish.length,1);
+});
+
+test('hooking a bystander gives the rival one point and clears the casts',()=>{
+  for (const kind of [1,2,3,4]) {
+    const game=duel();
+    game.hazards=[{id:10,kind,x:407,y:340,depth:340,speed:0,direction:1,lo:200,hi:760}];
+    assert(pond.cast(game,0,1,0));
+    for(let i=0;i<40;i++) pond.update(game,1/60);
+    assert.equal(game.foul.seat,0);
+    assert.equal(game.winner,1);
+    assert.equal(game.players[1].wins,1);
+    assert.equal(game.players[0].wins,0);
+    assert.equal(game.players[0].cast,null);
+  }
 });
 
 test('an absent opponent freezes the pond clock and keeps the hooks in place',()=>{

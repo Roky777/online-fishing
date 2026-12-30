@@ -14,6 +14,7 @@ const files = new Map([
   ['/pilots.webp','pilots.webp'],['/pilots-hd.webp','pilots-hd.webp'],['/arena.webp','arena.webp'],
   ['/throw.webp','throw.webp'],
   ['/reef.webp','reef.webp'],['/isles.webp','isles.webp'],
+  ['/creatures.webp','creatures.webp'],
   ['/arena.mp3','arena.mp3'],['/water.js','water.js']
 ]);
 const types = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg'};
@@ -166,7 +167,7 @@ function state(room) {
   return {type:'state',phase:room.phase,t:room.t,left:Math.max(0,room.left),round:room.round,
     arena:true,manualAim:true,duel:true,chain:true,single:true,castDelay:pond.castDelay,collision:room.collision,
     word:room.word,winner:room.winner,forfeit:!!room.forfeit,
-    fish:room.fish,
+    fish:room.fish,hazards:room.hazards,foul:room.foul,
     players:room.players.map(({ready,socket,until,wins,cast,event})=>
       ({ready,online:!!socket,until,wins,cast,event}))};
 }

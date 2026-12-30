@@ -22,6 +22,20 @@ function spawnFish(match) {
   const direction=(match.round+(match.offset||0))%2 ? -1 : 1;
   match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:520,
     speed:148+match.round*14,spawnAt:match.t}];
+  match.hazards=[
+    {id:10,kind:1,x:265,y:346,speed:116,direction:1,lo:200,hi:760},
+    {id:11,kind:2,x:995,y:420,speed:96,direction:-1,lo:540,hi:1070},
+    {id:12,kind:3,x:329,y:610,speed:58,direction:1,lo:255,hi:552},
+    {id:13,kind:4,x:944,y:565,speed:69,direction:-1,lo:735,hi:1040}
+  ];
+  for (const animal of match.hazards) {
+    animal.depth=animal.y;
+    if (direction<0) {
+      animal.x=1280-animal.x;
+      animal.direction*=-1;
+      [animal.lo,animal.hi]=[1280-animal.hi,1280-animal.lo];
+    }
+  }
 }
 
 function startRound(match) {
@@ -32,6 +46,7 @@ function startRound(match) {
   match.left=3;
   match.word=letters[(match.offset||0)%letters.length];
   match.collision=null;
+  match.foul=null;
   for(const p of match.players) {
     p.wins=0;
     p.cast=null;
@@ -118,17 +133,59 @@ function swim(match,dt) {
   return old;
 }
 
+function swimHazards(match,dt) {
+  for (const animal of match.hazards) {
+    animal.old={x:animal.x,y:animal.y};
+    animal.x+=animal.direction*animal.speed*dt;
+    if (animal.x<animal.lo || animal.x>animal.hi) {
+      animal.direction*=-1;
+      animal.x=Math.max(animal.lo,Math.min(animal.hi,animal.x));
+    }
+    animal.y=animal.depth+Math.sin(match.t*2+animal.id)*9;
+  }
+}
+
+function award(match,seat) {
+  const player=match.players[seat];
+  player.wins++;
+  match.winner=seat;
+  match.phase=player.wins===goal?'finished':'round';
+  match.left=1.25;
+  for (const p of match.players) p.cast=null;
+}
+
 function land(match,seat) {
   const player=match.players[seat];
   const cast=player.cast;
   player.cast=null;
   if (!cast.fish) return;
-  player.wins++;
   player.event={...cast.fish,correct:true,delta:1,at:match.t,angle:cast.angle};
-  match.winner=seat;
-  match.phase=player.wins===goal?'finished':'round';
-  match.left=1.25;
-  for (const p of match.players) p.cast=null;
+  award(match,seat);
+}
+
+function checkHazards(match,paths) {
+  const hits=[];
+  paths.forEach((path,seat)=>{
+    if (!path || path.cast.fish || path.cast.lockedUntil) return;
+    for(const animal of match.hazards) {
+      const at=contact(path.prev,path.next,animal.old,animal,animal.kind<3?38:32,30);
+      if (at<path.hit) hits.push({at,seat,animal});
+    }
+  });
+  if (!hits.length) return false;
+  hits.sort((a,b)=>a.at-b.at);
+  const {seat,animal}=hits[0];
+  const tie=hits.some(h=>h.seat!==seat && Math.abs(h.at-hits[0].at)<.001);
+  match.foul={seat:tie?null:seat,animal:animal.id,x:animal.x,y:animal.y,at:match.t};
+  for (const p of match.players) {
+    if (p.cast?.fish) match.fish=[p.cast.fish];
+  }
+  if (tie) {
+    match.phase='round';
+    match.left=1.25;
+    for (const p of match.players) p.cast=null;
+  } else award(match,1-seat);
+  return true;
 }
 
 function update(match,dt) {
@@ -139,6 +196,7 @@ function update(match,dt) {
       if (match.phase==='round') {
         match.round++;
         match.collision=null;
+        match.foul=null;
         match.winner=null;
         spawnFish(match);
       }
@@ -148,6 +206,7 @@ function update(match,dt) {
   }
   if (match.phase!=='play') return;
   match.t+=dt;
+  swimHazards(match,dt);
   const previousFish=swim(match,dt);
   const fish=match.fish[0];
   const paths=match.players.map(({cast:c},seat)=>{
@@ -169,6 +228,7 @@ function update(match,dt) {
       return;
     }
   }
+  if (checkHazards(match,paths)) return;
   if (fish) {
     const left=a?.hit??Infinity;
     const right=b?.hit??Infinity;

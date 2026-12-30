@@ -16,7 +16,8 @@ const parts=new Image();
 const pilots=new Image();
 const throws=new Image();
 const reef=new Image();
-const artwork=[[sea,'isles.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'reef.webp']];
+const creatures=new Image();
+const artwork=[[sea,'isles.webp'],[parts,'fishing-parts.webp'],[pilots,'pilots-hd.webp'],[throws,'throw.webp'],[reef,'reef.webp'],[creatures,'creatures.webp']];
 // Far palm in each 384-pixel Spark Toss frame, in the same order as the atlas.
 const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,232],[272,259]];
 const water=reduced?null:createWater();
@@ -44,6 +45,7 @@ const displayedFish=new Map();
 const lines=[null,null];
 let pulling=null;
 let heardCollision;
+let heardFoul;
 const lineColors=['#1f64b2','#a62d64'];
 const initials=['Blue','Pink'];
 const boats=[289,991];
@@ -184,7 +186,7 @@ function acceptState(data) {
         drag=null;
         aimAngle=0;
         displayedFish.clear();
-        heardBite=heardCatch=null;
+        heardBite=heardCatch=heardFoul=null;
         nextWash=0;
       }
       state=data;
@@ -218,9 +220,17 @@ function advancePractice(now) {
       if (target) {
         const travel=pond.castDelay+(target.y-pond.tipY)/pond.dropSpeed;
         const dx=target.x+target.speed*target.direction*travel-pond.tips[1]+Math.sin(game.t*3)*36;
-        pond.cast(game,1,game.t,pond.aim(dx,target.y-pond.tipY));
+        const angle=pond.aim(dx,target.y-pond.tipY);
+        const blocked=game.hazards.some(animal=>{
+          if (animal.y>target.y+32) return false;
+          const seconds=pond.castDelay+(animal.y-pond.tipY)/pond.dropSpeed;
+          const x=animal.x+seconds*animal.speed*animal.direction;
+          return Math.abs(pond.tips[1]+Math.tan(angle)*(animal.y-pond.tipY)-x)<58;
+        });
+        if (!blocked) pond.cast(game,1,game.t,angle);
+        else game.nextCast=game.t+.24;
       }
-      game.nextCast=game.t+1.5;
+      if (rival.cast || !target) game.nextCast=game.t+1.5;
     }
     const phase=game.phase;
     pond.update(game,1/60);
@@ -340,7 +350,7 @@ function drawUi() {
   }
   message.classList.toggle('duel',state.phase==='countdown');
   if (state.phase==='countdown') panel(String(Math.max(1,Math.ceil(state.left))),
-    state.single?'Hold to aim. Lift to cast. Knock the fish loose!':
+    state.single?'Catch the letter! Hit anything else and your rival scores.':
     state.chain?'Hold to aim. Lift to cast. Tap again to pull early!':
     state.duel?'Hold Reel, let go on red!':
     state.manualAim?'Hold to aim. Lift to cast. Tap Reel on a bite!':
@@ -350,7 +360,7 @@ function drawUi() {
     const youWon=state.winner===seat;
     const ready=state.players[seat]?.ready;
     panel(state.winner===null?'Room closed':youWon?'You win!':'Good catch!',
-      state.forfeit?'Your opponent left the lake.':state.players[seat].wins+'–'+state.players[1-seat].wins+' · '+(ready?'Waiting for your opponent.':'Want to fish again?'),
+      state.forfeit?'Your opponent left the lake.':state.players[seat].wins+'–'+state.players[1-seat].wins+' · '+(ready?'Waiting for your opponent.':state.foul?'Wrong catch! Point to the rival.':'Want to fish again?'),
       state.forfeit?(quickMatch?null:'leave'):ready?null:'ready',state.forfeit?'Back to lobby':'Rematch');
     if (quickMatch) {
       const next=document.createElement('button');
@@ -578,6 +588,11 @@ function syncCatchSound(clock) {
   }
   const player=state.players[seat];
   const cast=player?.cast;
+  if (state.foul && heardFoul!==state.foul.at) {
+    heardFoul=state.foul.at;
+    lakeSound.play('foul');
+    pulse(state.foul.seat===seat?[60,35,55]:20);
+  }
   if (state.collision && state.collision.at!==heardCollision) {
     heardCollision=state.collision.at;
     lakeSound.play('clash');
@@ -617,7 +632,7 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
   ctx.scale(face*size,size);
   if (reef.naturalWidth) {
     const sx=fish.kind*384;
-    const gold=fish.kind===2;
+    const gold=fish.kind===2 && label;
     if (gold) {
       const shine=ctx.createRadialGradient(0,0,18,0,0,89);
       shine.addColorStop(0,'#ffeb6eaf');
@@ -933,6 +948,62 @@ function paintBoat(index,t,clock) {
   }
 }
 
+function paintHazards(time) {
+  for (const animal of state?.hazards||[]) {
+    const {x,y,kind}=animal;
+    const pulse=reduced?0:Math.sin(time*3+animal.id);
+    ctx.save();
+    ctx.translate(x,y);
+    if (kind<3) {
+      fishSprite(animal,0,-9,time,.87,false);
+    } else {
+      const sx=(kind-3)*384;
+      ctx.save();
+      ctx.translate(0,5);
+      ctx.rotate(.09*pulse);
+      ctx.scale(1+.06*pulse,1-.08*pulse);
+      ctx.drawImage(creatures,sx,384,384,384,-48,-19,96,83);
+      ctx.restore();
+      ctx.drawImage(creatures,sx,0,384,384,-47,-55,94,70);
+    }
+    if (drag && Math.abs((x-pond.tips[seat])*Math.cos(aimAngle)-(y-pond.tipY)*Math.sin(aimAngle))<46) {
+      ctx.strokeStyle='#ff725b';
+      ctx.lineWidth=4;
+      ctx.beginPath();
+      ctx.arc(0,0,48,0,Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function paintFoul() {
+  if (!state?.foul || state.phase!=='round') return;
+  const {x,y,seat:loser}=state.foul;
+  const age=(performance.now()-phaseAt)/1000;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.lineWidth=6;
+  ctx.strokeStyle='#ffe9ba';
+  ctx.beginPath();
+  ctx.arc(0,0,50+Math.min(1,age*5)*7,0,Math.PI*2);
+  ctx.stroke();
+  ctx.lineWidth=4;
+  ctx.strokeStyle='#fa5345';
+  ctx.stroke();
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign='center';
+  ctx.font='bold 34px Trebuchet MS, sans-serif';
+  ctx.lineWidth=7;
+  ctx.strokeStyle='#143451';
+  ctx.fillStyle='#fff2ba';
+  const label=loser===null?'Both hit a bystander!':loser===seat?'Wrong catch! Rival +1':'Wrong catch! You +1';
+  ctx.strokeText(label,640,315);
+  ctx.fillText(label,640,315);
+  ctx.restore();
+}
+
 function paintCollision(clock) {
   const collision=state?.collision;
   if (!collision || state.phase!=='play') return;
@@ -1049,6 +1120,7 @@ function frame(now) {
   }
   syncCatchSound(clock);
   paintSea(time);
+  paintHazards(time);
   const live=new Set();
   for (const fish of state?.fish||[]) {
     if (fish.spawnAt>clock) continue;
@@ -1109,6 +1181,7 @@ function frame(now) {
   for (const id of displayedFish.keys()) if (!live.has(id)) displayedFish.delete(id);
   for(const index of [0,1]) paintBoat(index,time,clock);
   paintCollision(clock);
+  paintFoul();
   if (!lobby.hidden || state?.phase==='countdown' && !message.hidden) paintVersus(time);
   if (!reduced && state?.phase==='finished' && !state.forfeit) {
     const age=(now-phaseAt)/1000;

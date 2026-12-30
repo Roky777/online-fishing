@@ -4,7 +4,7 @@ Run `npm install` and `npm start` from this folder. Open **http://localhost:8765
 
 Choose **Play Online** to enter the queue. When another player joins, the countdown starts automatically. **Create Room** is available for friend invites. In a friend room, both players tap Ready. Hold the lake or **Hold** button to sweep the hook. Slide to fine-tune the angle. Release to cast. On a keyboard, use the left and right arrows to aim and Space to cast.
 
-**Practice** runs a local duel against a CPU. Both players aim at the same fish. It carries one letter throughout the match. The first player to land three catches wins.
+**Practice** runs a local duel against a CPU. Both players aim at the orange fish carrying the match letter. Hooking either unmarked fish, the octopus or the jellyfish gives the rival a point. A simultaneous foul earns no points. First to three points wins.
 
 Your hook comes back automatically. Tap **Pull!** to turn it around sooner. A direct hook collision knocks both hooks away. Crossing lines briefly tangles them. Either collision lets a hooked fish escape before it reaches the boat.
 
