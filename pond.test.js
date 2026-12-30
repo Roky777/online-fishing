@@ -63,6 +63,7 @@ test('a direct collision frees a hooked fish and rebounds both casts',()=>{
   b.cast={seq:2,angle:-angle,length,at:-1,down:true};
   pond.update(game,1/60);
   assert.equal(game.collision.type,'bump');
+  assert.equal(game.collision.freed,true);
   assert.equal(game.fish.length,1);
   assert.equal(a.cast.fish,null);
   assert.equal(b.cast.down,false);

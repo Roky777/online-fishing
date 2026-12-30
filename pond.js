@@ -114,6 +114,7 @@ function collide(match,paths,point,type) {
   match.collision={...point,type,at:match.t,until:match.t+duration};
   for (const {cast:c} of paths) {
     if (c.fish) {
+      match.collision.freed=true;
       const fish=c.fish;
       fish.x=Math.max(455,Math.min(825,point.x));
       fish.y=point.y;
@@ -269,6 +270,7 @@ function update(match,dt) {
     if (winner && winner.hit!==Infinity) {
       winner.cast.fish=fish;
       winner.cast.bite=match.t;
+      winner.cast.biteLength=winner.cast.length;
       winner.cast.down=false;
       match.fish=[];
     }

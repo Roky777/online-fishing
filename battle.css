@@ -175,7 +175,11 @@ kbd { font:inherit; font-size:.63em; opacity:.75; }
   display:block; width:clamp(13px,4.6dvh,26px); aspect-ratio:1;
   border-radius:50%; background:#153d5d; border:2px solid #addef2;
 }
-.marks .won { background:#ffcc43; border-color:#fff7cb; animation:letter .32s ease-out; }
+.marks .won { background:#ffcc43; border-color:#fff7cb; }
+.marks .won:not(:has(+ .won)) { animation:letter .38s ease-out; }
+@media (prefers-reduced-motion:reduce) {
+  .marks .won:not(:has(+ .won)) { animation:none; }
+}
 .round { background:#122b4c; border:2px solid #ffe38e; }
 #practice { background:#19736d; }
 #cast.boost {

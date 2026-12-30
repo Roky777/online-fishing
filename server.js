@@ -15,7 +15,7 @@ const files = new Map([
   ['/throw.webp','throw.webp'],
   ['/reef.webp','reef.webp'],['/isles.webp','isles.webp'],
   ['/creatures.webp','creatures.webp'],['/sunfish.webp','sunfish.webp'],
-  ['/arena.mp3','arena.mp3'],['/water.js','water.js']
+  ['/arena.mp3','arena.mp3'],['/water.js','water.js'],['/lake-effects.js','lake-effects.js']
 ]);
 const types = {html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg'};
 const cache = new Map();

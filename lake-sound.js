@@ -83,9 +83,15 @@ const lakeSound = (() => {
       ping(330,220,.15,.22,.14);
     }
     if (cue==='clash') {
-      ping(990,640,.16,.16);
-      ping(1640,1140,.1,.2,.025);
-      rustle({from:1800,to:700,volume:.24,duration:.18});
+      ping(165,108,.19,.14);
+      ping(990,640,.12,.16);
+      ping(1640,1140,.064,.2,.025);
+      rustle({from:1800,to:700,volume:.22,duration:.18});
+    }
+    if (cue==='tangle') {
+      ping(520,360,.12,.12);
+      ping(440,620,.11,.15,.10);
+      rustle({from:850,to:380,volume:.18,duration:.24,band:1.6});
     }
     if (cue==='boost') {
       rustle({from:450,to:3600,volume:.23,duration:.22});
@@ -106,13 +112,15 @@ const lakeSound = (() => {
     }
     if (cue==='reel') rustle({from:2050,to:1250,volume:.105*intensity,duration:.033,band:1.4});
     if (cue==='bite') {
-      rustle({from:800,to:420,volume:.25,duration:.123});
+      rustle({from:800,to:420,volume:.25*intensity,duration:.123});
       const pitch=260+intensity*130;
-      ping(pitch,pitch*1.4,.13,.15);
+      ping(pitch,pitch*1.4,.13*intensity,.15);
     }
     if (cue==='catch') {
-      ping(640,605,.20,.24);
-      ping(1020,945,.095,.18,.034);
+      const gain=Math.min(1,intensity);
+      ping(640,605,.17*gain,.24);
+      ping(1020,945,.095*gain,.18,.034);
+      ping(1290,1265,.06*gain,.21,.14);
       if (intensity>=2) ping(1270,1260,.11,.21,.096);
       if (intensity>=3) ping(1560,1525,.10,.3,.18);
     }
