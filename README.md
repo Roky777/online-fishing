@@ -6,7 +6,9 @@ Choose **Play Online** to enter the queue. When another player joins, the countd
 
 **Practice** runs a local duel against a CPU. Both players aim at the orange fish carrying the match letter. Hooking either unmarked fish, the octopus or the jellyfish gives the rival a point. A simultaneous foul earns no points. First to three points wins.
 
-Both boats get a synchronized 3–2–1 countdown before each exchange. Aim during the countdown, then release after GO to cast. Bystanders vary their starting positions, speeds, depths and turns each exchange. Your hook comes back automatically. Tap **Pull!** to turn it around sooner. A direct hook collision knocks both hooks away. Crossing lines briefly tangles them. Either collision lets a hooked fish escape before it reaches the boat.
+Both boats get a synchronized 3–2–1 countdown before each exchange. Aim during the countdown, then release after GO to cast. Bystanders vary their starting positions, speeds, depths and turns each exchange. Your hook comes back automatically. Tap **Pull back** to abandon a cast sooner. A direct hook collision knocks both hooks away. Crossing lines briefly tangles them. Either collision lets a hooked fish escape before it reaches the boat.
+
+When the crowned fish bites, press **Reel!** as the marker crosses the gold section. This pulls the fish toward your boat faster, shortening the rival's chance to knock it free. Timing it early or late makes the line slip. Skip the timed pull to let the reel bring the fish in steadily. The point counts once the fish lands in the boat.
 
 Devices on the same Wi-Fi can open **http://HOST-IP:8765** using the host computer’s local network address. Devices on different networks should both open the same public HTTPS link.
 

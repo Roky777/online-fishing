@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#129eb1">
   <meta name="match-server" content="wss://sparky-online-fishing.onrender.com/match">
   <title>Sparky’s Fishing Battle</title>
-  <link rel="stylesheet" href="battle.css?v=feel15">
+  <link rel="stylesheet" href="battle.css?v=duel16">
 </head>
 <body>
   <main id="lake" aria-label="Sparky’s Fishing Battle">
@@ -17,8 +17,8 @@
     </header>
     <section id="scoreboard" aria-label="Match score" hidden></section>
     <section id="lobby" class="panel" aria-labelledby="title">
-      <h1 id="title">Fishing Battle</h1>
-      <p>Catch the letter fish. Avoid the others!</p>
+      <h1 id="title"><span>Sparky’s</span> Fishing Battle</h1>
+      <p>Two boats. One letter fish.</p>
       <div class="actions">
         <button id="quick" class="primary" disabled>Play Online</button>
         <button id="practice" disabled>Practice</button>
@@ -32,14 +32,22 @@
       <button id="retry" hidden>Retry loading</button>
     </section>
     <section id="message" class="panel" aria-live="polite" hidden></section>
+    <p id="guide" hidden></p>
+    <div id="tension" hidden aria-hidden="true">
+      <strong id="tension-label">Reel in the gold</strong>
+      <div class="meter">
+        <i class="tension-window"></i>
+        <i class="tension-needle"></i>
+      </div>
+    </div>
     <p class="rotate">Rotate your screen to play.</p>
     <button id="vibrate" hidden aria-pressed="true">Haptics on</button>
     <button id="cast" class="primary" hidden>Aim</button>
   </main>
-  <script src="pond.js?v=feel15" defer></script>
-  <script src="lake-sound.js?v=feel15" defer></script>
+  <script src="pond.js?v=duel16" defer></script>
+  <script src="lake-sound.js?v=duel16" defer></script>
   <script src="lake-effects.js?v=feel15" defer></script>
   <script src="water.js?v=ships13" defer></script>
-  <script src="battle.js?v=feel15" defer></script>
+  <script src="battle.js?v=duel16" defer></script>
 </body>
 </html>

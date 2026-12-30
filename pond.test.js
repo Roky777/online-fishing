@@ -37,7 +37,7 @@ test('one letter and one fish remain in play until a boat lands it',()=>{
   assert.equal(game.fish.length,0);
   assert.equal(player.cast.fish.letter,letter);
   assert.equal(player.wins,0);
-  for(let i=0;i<60 && game.phase==='play';i++) pond.update(game,1/60);
+  for(let i=0;i<120 && game.phase==='play';i++) pond.update(game,1/60);
   assert.equal(player.wins,1);
   assert.equal(game.phase,'round');
   for(let i=0;i<60;i++) pond.update(game,1/60);
@@ -105,9 +105,11 @@ test('early pull works once and a third landing wins the match',()=>{
   assert.equal(game.phase,'finished');
   assert.equal(game.winner,1);
   assert.equal(player.wins,3);
+  const lastLetter=game.word;
   pond.startRound(game);
   assert.equal(player.wins,0);
   assert.equal(game.fish.length,1);
+  assert.notEqual(game.word,lastLetter);
 });
 
 test('hooking a bystander gives the rival one point and clears the casts',()=>{
@@ -146,4 +148,35 @@ test('an absent opponent freezes the pond clock and keeps the hooks in place',()
   pond.update(game,1/60);
   assert.equal(game.t,3);
   assert.equal(game.players[0].cast.length,140);
+});
+
+test('a well timed pull beats the automatic reel and can only be used once',()=>{
+  const game=duel();
+  const player=game.players[0];
+  player.cast={seq:1,angle:.55,length:300,at:-1,down:false,fish:{id:0,letter:game.word},bite:0};
+  game.t=.51;
+  assert.equal(pond.reelRate(player.cast,game.t),pond.tug.slow);
+  assert.equal(pond.reel(game,0,2),false);
+  assert.equal(pond.reel(game,0,1),true);
+  assert.equal(pond.reel(game,0,1),false);
+  assert.equal(pond.reelRate(player.cast,game.t),pond.tug.fast);
+  for (let i=0;i<20 && game.phase==='play';i++) pond.update(game,1/60);
+  assert.equal(player.wins,1);
+});
+
+test('early pulls slip and late network reports have bounded timing compensation',()=>{
+  const game=duel();
+  const fish={id:0,letter:game.word};
+  game.t=.12;
+  game.players[0].cast={seq:1,fish,bite:0};
+  assert.equal(pond.reel(game,0,1,5),true);
+  assert.equal(game.players[0].cast.yank.good,false);
+  game.t=.91;
+  game.players[0].cast={seq:2,fish,bite:0};
+  assert.equal(pond.reel(game,0,2,.76),true);
+  assert.equal(game.players[0].cast.yank.good,true);
+  game.t=1.3;
+  game.players[0].cast={seq:3,fish,bite:0};
+  assert.equal(pond.reel(game,0,3,.55),false);
+  assert.equal(pond.reelRate(game.players[0].cast,game.t),pond.tug.steady);
 });

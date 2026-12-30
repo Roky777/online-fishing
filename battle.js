@@ -5,6 +5,13 @@ const ctx=canvas.getContext('2d');
 const lobby=document.querySelector('#lobby');
 const message=document.querySelector('#message');
 const score=document.querySelector('#scoreboard');
+const guide=document.querySelector('#guide');
+const tension=document.querySelector('#tension');
+const tensionLabel=document.querySelector('#tension-label');
+const tensionNeedle=tension.querySelector('.tension-needle');
+const tensionWindow=tension.querySelector('.tension-window');
+tensionWindow.style.left=`${100*pond.tug.open/pond.tug.end}%`;
+tensionWindow.style.right=`${100*(1-pond.tug.close/pond.tug.end)}%`;
 const castButton=document.querySelector('#cast');
 const leaveButton=document.querySelector('#leave');
 const soundButton=document.querySelector('#sound');
@@ -24,6 +31,7 @@ const grips=[[244,278],[221,284],[209,288],[220,291],[266,276],[283,249],[282,23
 const water=reduced?null:createWater();
 const vibration=document.querySelector('#vibrate');
 let boostedCast,practice;
+let reelInput;
 let drag,aimAngle=0;
 vibration.hidden=typeof navigator.vibrate!=='function';
 vibration.onclick=()=>{
@@ -47,6 +55,7 @@ const lines=[null,null];
 let pulling=null;
 let lastCount=0;
 let goAt=0;
+let introAt=0;
 let lastAim=-1;
 let sentAngle=null;
 const lineColors=['#1f64b2','#a62d64'];
@@ -64,10 +73,14 @@ sunset.addColorStop(.5,'#ffdf7bad');
 sunset.addColorStop(1,'#ffd57c00');
 const waterGrade=ctx.createLinearGradient(0,250,0,720);
 waterGrade.addColorStop(0,'#ec8a84');
-waterGrade.addColorStop(.1,'#8f78b3');
-waterGrade.addColorStop(.31,'#387ca4');
-waterGrade.addColorStop(.64,'#146b92');
-waterGrade.addColorStop(1,'#104367');
+waterGrade.addColorStop(.12,'#8c83b9');
+waterGrade.addColorStop(.34,'#328fae');
+waterGrade.addColorStop(.64,'#156887');
+waterGrade.addColorStop(1,'#103951');
+const waterLight=ctx.createRadialGradient(640,257,10,640,257,380);
+waterLight.addColorStop(0,'#ffe6a774');
+waterLight.addColorStop(.39,'#9df2df38');
+waterLight.addColorStop(1,'#45dfd900');
 const invite=new URLSearchParams(location.search).get('room');
 const matchServer=document.querySelector('meta[name="match-server"]').content.trim();
 const onPages=location.hostname.endsWith('.github.io');
@@ -84,6 +97,7 @@ function send(data) {
   if (practice) {
     if (data.type==='cast') return pond.cast(practice,0,data.seq,data.angle);
     if (data.type==='pull') return pond.pull(practice,0,data.seq);
+    if (data.type==='reel') return pond.reel(practice,0,data.seq,data.at);
     if (data.type==='ready') startPractice();
     return true;
   }
@@ -106,6 +120,7 @@ function showLobby(text='') {
   lobby.hidden=false;
   message.hidden=true;
   score.hidden=true;
+  guide.hidden=tension.hidden=true;
   castButton.hidden=true;
   leaveButton.hidden=true;
   error.textContent=text;
@@ -113,6 +128,8 @@ function showLobby(text='') {
 }
 
 function leave(text) {
+  reelInput=null;
+  introAt=0;
   pulling=null;
   lines.fill(null);
   practice=null;
@@ -191,6 +208,7 @@ function acceptState(data) {
         if (data.phase==='countdown') {
           lastCount=0;
           goAt=0;
+          if (data.round===0 && !reduced) introAt=phaseAt;
         }
         if (data.phase==='play' && lastCount && data.single) {
           goAt=phaseAt;
@@ -206,6 +224,7 @@ function acceptState(data) {
       if (data.round!==state?.round || data.phase==='countdown'&&(practice || state?.phase!=='countdown')) {
         lines.fill(null);
         pulling=null;
+        reelInput=null;
         drag=null;
         aimAngle=0;
         sentAngle=null;
@@ -216,6 +235,7 @@ function acceptState(data) {
         nextWash=0;
       }
       state=data;
+      if (state.players[seat]?.cast?.seq!==reelInput) reelInput=null;
       if (state.players[seat]?.cast?.seq!==pulling || !state.players[seat]?.cast?.down) pulling=null;
       if (state.players[seat]?.cast?.seq!==boostedCast) boostedCast=null;
       if (state.players[seat]?.cast?.seq===pending?.seq) pending=null;
@@ -226,8 +246,9 @@ function startPractice() {
   lakeSound.wake();
   seat=0;
   room='practice';
-  practice={arena:true,manualAim:true,duel:true,chain:true,single:true,castDelay:pond.castDelay,round:0,
-    offset:Math.floor(Math.random()*8),players:[0,1].map(()=>({socket:true,online:true,wins:0})),
+  practice={arena:true,manualAim:true,duel:true,chain:true,single:true,tug:true,castDelay:pond.castDelay,round:0,
+    phase:practice?.phase,offset:practice?.offset??Math.floor(Math.random()*8),
+    players:[0,1].map(()=>({socket:true,online:true,wins:0})),
     last:performance.now(),carry:0,nextCast:1};
   pond.startRound(practice);
   acceptState(practice);
@@ -241,6 +262,9 @@ function advancePractice(now) {
   game.last=now;
   while (game.carry>=1/60) {
     const rival=game.players[1];
+    if (rival.cast?.fish && game.t-rival.cast.bite>.62 && game.round>0) {
+      pond.reel(game,1,rival.cast.seq);
+    }
     if (game.phase==='play' && !rival.cast && game.t>=game.nextCast) {
       const target=game.fish[0];
       if (target) {
@@ -261,7 +285,7 @@ function advancePractice(now) {
     const phase=game.phase;
     pond.update(game,1/60);
     if (phase!==game.phase) {
-      game.nextCast=1;
+      game.nextCast=game.t+(game.round<2?1.1:.62);
       acceptState(game);
     }
     game.carry-=1/60;
@@ -317,18 +341,26 @@ function drawUi() {
   castButton.hidden=(!preparing && state?.phase!=='play')||pause||connecting;
   const player=state?.players[seat];
   const boost=!!canBoost(player);
+  const tug=state?.phase==='play' && state?.tug && player?.cast?.fish && !player.cast.yank &&
+    player.cast.seq!==reelInput && visualTime()-player.cast.bite<pond.tug.end;
   const pull=state?.chain && player?.cast?.down && player.cast.length>pond.rest && pulling!==player.cast.seq;
-  castButton.disabled=!!(pending||player?.cast&&!boost&&!pull);
+  castButton.disabled=!!(pending||player?.cast&&!boost&&!pull&&!tug);
   castButton.classList.toggle('reel',!!pull);
   castButton.classList.toggle('boost',boost);
+  castButton.classList.toggle('tug',!!tug);
   if (castButton.hidden || castButton.disabled || boost) drag=null;
   castButton.classList.toggle('aiming',!!drag);
-  let action=state?.manualAim?'Hold':'Cast';
-  if (drag) action='Release';
-  if (preparing) action=drag?'Ready':'Aim';
-  if (player?.cast) action=player.cast.lockedUntil>state.t?(state.collision?.type==='knot'?'Tangled':'Bump!'):pull?'Pull!':'Reel';
+  let action=state?.manualAim?'Hold to aim':'Cast';
+  if (drag) action='Release to cast';
+  if (preparing) action=drag?'Aiming':'Hold to aim';
+  if (player?.cast) action=player.cast.lockedUntil>state.t?(state.collision?.type==='knot'?'Tangled':'Bump!'):pull?'Pull back':'Reeling';
   if (boost) action='Reel!';
+  if (tug) action='Reel!';
   if (castButton.textContent!==action) castButton.textContent=action;
+  guide.hidden=!state?.single || pause || connecting || !['play','countdown'].includes(state.phase) || !!player?.cast;
+  const instruction=preparing?'Aim now. Cast on GO.':drag?'Slide to aim · Lift to cast':'Catch the crowned fish';
+  if (guide.textContent!==instruction) guide.textContent=instruction;
+  if (!tug) tension.hidden=true;
   score.hidden=!state?.word;
   const key=JSON.stringify([room,connecting,queued,state?.phase,state?.round,state?.word,state?.winner,state?.forfeit,
     state?.phase==='countdown'?Math.ceil(state.left):0,
@@ -339,7 +371,7 @@ function drawUi() {
     score.innerHTML=state.players.map((p,i)=>{
       if (state.single) {
         const name=i===seat?'You':practice?'CPU':initials[i];
-        const marks=Array.from({length:pond.goal},(_,j)=>'<i class="'+(j<p.wins?'won':'')+'"></i>').join('');
+        const marks=Array.from({length:pond.goal},(_,j)=>'<i aria-hidden="true" class="'+(j<p.wins?'won':'')+'"></i>').join('');
         return '<div class="score '+(i?'rose':'blue')+'"><span class="name">'+name+' · '+p.wins+' / '+pond.goal+'</span><div class="marks">'+marks+'</div></div>';
       }
       const letters=[...state.word].map((l,j)=>{
@@ -353,13 +385,15 @@ function drawUi() {
   const playing=state?.phase==='play' || state?.single && ['round','countdown'].includes(state.phase);
   message.hidden=(!connecting&&!queued&&!room)||playing&&!pause&&!connecting;
   message.classList.toggle('result',!connecting && ['round','finished'].includes(state?.phase));
+  message.classList.toggle('searching',connecting||queued||pause&&!state?.forfeit);
+  message.classList.toggle('duel',state?.phase==='countdown'&&!state.single);
   if (connecting) return panel(token?'Reconnecting…':'Connecting…',token?'Your seat is held for 30 seconds.':'The lake may take a minute to wake up.');
   if (queued) return panel('Finding an opponent…','The match starts automatically when the next player joins.', 'leave','Cancel');
   if (!state) return;
   if (pause && !state.forfeit) return panel('Opponent reconnecting','The fish will wait. Their seat is held for up to 30 seconds.');
   if (state.phase==='lobby') {
     const ready=state.players[seat]?.ready;
-    if (state.players.length===2) return panel(ready?'You’re ready!':'Both boats are here!',ready?'Waiting for your opponent.':'Race for the fish. First to 3 catches wins.',ready?null:'ready','Ready');
+    if (state.players.length===2) return panel(ready?'You’re ready!':'Both boats are here!',ready?'Waiting for your opponent.':'Race for the crowned fish. First to 3 points wins.',ready?null:'ready','Ready');
     panel('Invite a friend','Share this room code.');
     const roomCode=document.createElement('strong');
     roomCode.className='room-code';
@@ -376,7 +410,6 @@ function drawUi() {
     };
     message.append(roomCode,copy);
   }
-  message.classList.toggle('duel',state.phase==='countdown');
   if (state.phase==='countdown' && !state.single) panel(String(Math.max(1,Math.ceil(state.left))),
     state.single?'Catch the letter! Hit anything else and your rival scores.':
     state.chain?'Hold to aim. Lift to cast. Tap again to pull early!':
@@ -387,9 +420,16 @@ function drawUi() {
   if (state.phase==='finished') {
     const youWon=state.winner===seat;
     const ready=state.players[seat]?.ready;
-    panel(state.winner===null?'Room closed':youWon?'You win!':'Good catch!',
-      state.forfeit?'Your opponent left the lake.':state.players[seat].wins+'–'+state.players[1-seat].wins+' · '+(ready?'Waiting for your opponent.':state.foul?'Wrong catch! Point to the rival.':'Want to fish again?'),
+    panel(state.winner===null?'Room closed':youWon?'Victory!':'Rival wins',
+      state.forfeit?'Your opponent left the lake.':ready?'Waiting for your opponent.':state.foul?'The last point came from a wrong catch.':'',
       state.forfeit?(quickMatch?null:'leave'):ready?null:'ready',state.forfeit?'Back to lobby':'Rematch');
+    if (!state.forfeit) {
+      const tally=document.createElement('strong');
+      tally.className='final-tally';
+      tally.textContent=state.players[seat].wins+' – '+state.players[1-seat].wins;
+      tally.setAttribute('aria-label','You '+state.players[seat].wins+', rival '+state.players[1-seat].wins);
+      message.querySelector('h2').after(tally);
+    }
     if (quickMatch) {
       const next=document.createElement('button');
       next.className='new-opponent';
@@ -407,6 +447,13 @@ function tryCast() {
   if (castButton.hidden || castButton.disabled || state?.phase!=='play') return;
   lakeSound.wake();
   const player=state.players[seat];
+  if (state.tug && player?.cast?.fish && !player.cast.yank) {
+    if (send({type:'reel',seq:player.cast.seq,at:visualTime()})) {
+      reelInput=player.cast.seq;
+      drawUi();
+    }
+    return;
+  }
   if (canBoost(player)) {
     if (send({type:'boost',seq:player.cast.seq})) {
       boostedCast=player.cast.seq;
@@ -526,6 +573,8 @@ function paintSea(t) {
   ctx.restore();
   ctx.fillStyle=waterGrade;
   ctx.fillRect(0,250,1280,470);
+  ctx.fillStyle=waterLight;
+  ctx.fillRect(0,250,1280,470);
   ctx.fillStyle='#ffdaa2';
   ctx.fillRect(0,250,1280,4);
   const wave=reduced?0:t;
@@ -537,6 +586,7 @@ function paintSea(t) {
     ellipse(x,y,width,2.2,'#ffdb88b5');
     ellipse(x+width*.7,y+2,width*.55,1.2,'#fff5cb80');
   }
+  paintReeds(wave);
   if (reduced) return;
   ctx.save();
   ctx.globalAlpha=.52;
@@ -578,6 +628,30 @@ function paintSea(t) {
   for (let i=0;i<7;i++) {
     const y=666-(t*(19+i%4*4)+i*73)%356;
     ellipse(30+i*118+Math.sin(t+i)*8,y,2+i%3,2+i%3,'#ccfffa59');
+  }
+}
+
+function paintReeds(time) {
+  for (const [x,y,side,size] of [[8,714,1,1],[91,751,1,.77],[1240,732,-1,.93],[1172,758,-1,.63]]) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(side*size,size);
+    for(let i=0;i<6;i++) {
+      const root=i*10;
+      const sway=Math.sin(time*1.3+i*.85)*7;
+      const height=[71,117,85,152,112,68][i];
+      const tip=root+22+i*5+sway;
+      const blade=ctx.createLinearGradient(root,0,tip,-height);
+      blade.addColorStop(0,'#10405b');
+      blade.addColorStop(1,i%2?'#328d95':'#217385');
+      ctx.fillStyle=blade;
+      ctx.beginPath();
+      ctx.moveTo(root-5,4);
+      ctx.bezierCurveTo(root-3,-height*.45,tip-20,-height*.78,tip,-height);
+      ctx.bezierCurveTo(tip+10,-height*.8,root+14,-height*.28,root+5,4);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 
@@ -800,9 +874,16 @@ function syncFeedback(clock) {
       lakeSound.play('bite',volume);
       if(index===seat) pulse([20,26,18]);
     });
+    if (cast?.yank) feedbackOnce('reel'+index,cast.seq,cast.yank.at,clock,at=>{
+      const point=pond.hook(index,cast.angle,cast.length);
+      effects.emit(cast.yank.good?'bite':'splash',point.x,point.y,at);
+      effects.kick(index,at,cast.yank.good?1.35:.5);
+      lakeSound.play(cast.yank.good?'tight':'slip',volume);
+      if (index===seat) pulse(cast.yank.good?[23,26,44]:[27,42,14]);
+    });
     if (index===seat && cast && !cast.down && state.phase==='play' &&
         clock>=reelBeat && !(cast.lockedUntil>clock)) {
-      reelBeat=clock+(cast.fish||cast.catch?.length ? .06 : .09);
+      reelBeat=clock+(cast.fish&&state.tug ? .063*pond.reelSpeed/pond.reelRate(cast,clock) : .087);
       lakeSound.play('reel',cast.fish||cast.catch?.length?1:.59);
     }
     const event=player.event;
@@ -820,6 +901,28 @@ function syncFeedback(clock) {
   }
 }
 
+function paintTension(clock) {
+  const cast=state?.players[seat]?.cast;
+  const active=state?.tug && state.phase==='play' && !connecting && state.players.every(p=>p.online) && cast?.fish;
+  const age=active?clock-cast.bite:0;
+  const hint=cast?.yank && clock-cast.yank.at<.5;
+  const pending=active && reelInput===cast.seq && !cast.yank;
+  tension.hidden=!active || !hint && age>=pond.tug.end;
+  if (tension.hidden) return;
+  const sweet=age>=pond.tug.open && age<=pond.tug.close;
+  if (sweet&&!hint&&!pending) feedbackOnce('reelWindow',cast.seq,cast.bite+pond.tug.open,clock,()=>{
+    lakeSound.play('reelWindow');
+    pulse(14);
+  });
+  tension.classList.toggle('sweet',sweet&&!hint&&!pending);
+  tension.classList.toggle('secured',hint&&cast.yank.good);
+  tension.classList.toggle('slipping',hint&&!cast.yank.good);
+  castButton.classList.toggle('sweet',sweet&&!hint&&!pending);
+  tensionNeedle.style.transform=`translateX(${Math.max(0,Math.min(1,age/pond.tug.end))*100}%)`;
+  const label=hint?cast.yank.good?'Clean reel!':'Line slipped':pending?'Pulling…':sweet?'Reel now!':'Reel when the marker hits gold';
+  if (tensionLabel.textContent!==label) tensionLabel.textContent=label;
+}
+
 function fishSprite(fish,x,y,t,size=.73,label=true) {
   ctx.save();
   ctx.translate(x,y);
@@ -827,7 +930,7 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
   const kind=Math.min(2,fish.kind);
   const cycle=t*(5.8+(fish.speed||130)*.013)+fish.id*1.6;
   // A quick kick and a slower glide keep the body from vibrating with the tail.
-  const beat=reduced?0:Math.sin(cycle);
+  const beat=reduced?0:Math.sin(cycle+(fish.alert||0)*Math.sin(t*15));
   const glide=reduced?0:Math.cos(cycle)*.035;
   ctx.scale(face*size,size);
   ctx.scale(1+glide,1-glide*.8);
@@ -860,6 +963,17 @@ function fishSprite(fish,x,y,t,size=.73,label=true) {
       const sparkle=Math.max(0,Math.sin(t*2.7))**6;
       ellipse(13,-42,2*sparkle,8*sparkle,'#fff9ae');
       ellipse(13,-42,8*sparkle,2*sparkle,'#fff9ae');
+      if (fish.alert>.32) {
+        ctx.strokeStyle='#fff4c0';
+        ctx.lineWidth=2.4;
+        ctx.lineCap='round';
+        ctx.beginPath();
+        ctx.moveTo(44,-27);
+        ctx.lineTo(48,-35);
+        ctx.moveTo(50,-24);
+        ctx.lineTo(57,-28);
+        ctx.stroke();
+      }
     }
   } else ellipse(0,0,56,34,'#ffc85c');
   if (label) {
@@ -901,7 +1015,7 @@ function lineLength(index,cast,local,clock,angle) {
     lines[index]={seq:cast.seq,now:performance.now(),length:cast.length};
     return cast.length;
   }
-  const speed=down?pond.dropSpeed:-pond.reelSpeed;
+  const speed=down?pond.dropSpeed:-(state?.tug&&cast?pond.reelRate(cast,clock):pond.reelSpeed);
   const source=cast?cast.length:pond.rest;
   const origin=cast?Math.max(state.t,start,cast.lockedUntil||0):start;
   const target=Math.max(pond.rest,Math.min(limit,source+Math.max(0,clock-origin)*speed));
@@ -948,10 +1062,11 @@ function paintBoat(index,t,clock) {
   const impactAge=state?.collision?clock-state.collision.at:1;
   const tug=effects.recoil(index,t);
   const bob=reduced?0:3*Math.sin(t*2.1+index)+tug*5;
-  const roll=tug*.07;
+  const strain=cast?.fish&&!reduced?Math.sin(t*15)*Math.max(.25,1-(clock-cast.bite)*.54):0;
+  const roll=tug*.07+strain*.023;
   const rodTipX=x+direction*rodX*Math.cos(roll)-rodY*Math.sin(roll);
   const rodTipY=270+bob+direction*rodX*Math.sin(roll)+rodY*Math.cos(roll);
-  const idleAngle=state?.manualAim?(index===seat?aimAngle:0):legacySwing(clock,index);
+  const idleAngle=state?.manualAim?(index===seat?aimAngle:p?.angle||0):legacySwing(clock,index);
   const angle=cast?.angle ?? local?.angle ?? idleAngle;
   const length=lineLength(index,cast,local,clock,angle);
   const active=!!(state?.word && state.phase!=='finished');
@@ -1006,15 +1121,15 @@ function paintBoat(index,t,clock) {
     endpoint.x+=direction*(Math.sin(impactAge*26)*6-rebound*32);
     endpoint.y+=Math.sin(impactAge*21)*4-rebound*16;
   }
-  ctx.strokeStyle=locked?'#ffdb54':lineColors[index];
-  ctx.lineWidth=3;
+  ctx.strokeStyle=locked||cast?.boost?'#ffdb54':lineColors[index];
+  ctx.lineWidth=cast?.fish?4:3;
   ctx.beginPath();
   ctx.moveTo(rodTipX,rodTipY);
   if (locked && state.collision?.type==='knot') {
     ctx.lineTo(state.collision.x,state.collision.y);
     ctx.lineTo(endpoint.x,endpoint.y);
   } else {
-    ctx.quadraticCurveTo((tip+endpoint.x)/2+direction*flick*35,(pond.tipY+endpoint.y)/2,endpoint.x,endpoint.y);
+    ctx.quadraticCurveTo((tip+endpoint.x)/2+direction*(flick*35+strain*10),(pond.tipY+endpoint.y)/2,endpoint.x,endpoint.y);
   }
   ctx.stroke();
   ctx.strokeStyle='#17374b';
@@ -1077,7 +1192,7 @@ function paintBoat(index,t,clock) {
   const handY=-158+grip[1]*162/384;
   const rod=new Path2D();
   rod.moveTo(handX,handY);
-  rod.quadraticCurveTo((handX+rodX)/2,Math.min(handY,rodY)-39+pull*24+tug*18+caught.length*9,rodX,rodY);
+  rod.quadraticCurveTo((handX+rodX)/2,Math.min(handY,rodY)-39+pull*24+tug*18+caught.length*(19+strain*9),rodX,rodY);
   ctx.lineCap='round';
   for(const [stroke,color] of [[8,'#422c30'],[5,index?'#e095b5':'#dfa059'],[1.5,'#ffe8a4']]) {
     ctx.lineWidth=stroke;
@@ -1281,6 +1396,28 @@ function paintFoul() {
   ctx.restore();
 }
 
+function paintPoint() {
+  if (!state?.single || state.phase!=='round' || state.foul || state.winner===null) return;
+  const age=(performance.now()-phaseAt)/1000;
+  const scale=reduced?1:1+.14*Math.max(0,1-age*5);
+  ctx.save();
+  ctx.translate(640,363);
+  ctx.scale(scale,scale);
+  ctx.beginPath();
+  ctx.roundRect(-148,-31,296,62,23);
+  ctx.fillStyle='#152c4beb';
+  ctx.fill();
+  ctx.strokeStyle=state.winner===seat?'#ffe896':'#ffd0df';
+  ctx.lineWidth=2;
+  ctx.stroke();
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.font='800 34px Trebuchet MS, sans-serif';
+  ctx.fillStyle='#fff1bd';
+  ctx.fillText(state.winner===seat?'You landed it!':'Rival landed it!',0,1);
+  ctx.restore();
+}
+
 function paintCollision(clock) {
   const collision=state?.collision;
   if (!collision || state.phase!=='play') return;
@@ -1313,7 +1450,7 @@ function paintCollision(clock) {
   ctx.restore();
 }
 
-function paintCountdown(now) {
+function paintCountdown(now,hideDigit) {
   if (!state?.single || connecting || state.players.some(p=>!p.online)) return;
   const counting=state.phase==='countdown';
   const goAge=(now-goAt)/1000;
@@ -1324,17 +1461,18 @@ function paintCountdown(now) {
     lakeSound.play('tick',digit);
     pulse(digit===1?34:19);
   }
+  if (hideDigit) return;
   const age=counting?digit-state.left:goAge;
   const pop=reduced?0:Math.max(0,1-age*3.6);
   ctx.save();
-  ctx.translate(640,347);
+  ctx.translate(640,345);
   ctx.scale(1+pop*.28,1+pop*.28);
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  ctx.font='bold 94px Trebuchet MS, sans-serif';
+  ctx.font='900 83px Trebuchet MS, sans-serif';
   ctx.lineJoin='round';
-  ctx.strokeStyle='#293458';
-  ctx.lineWidth=14;
+  ctx.strokeStyle='#112c48';
+  ctx.lineWidth=13;
   ctx.fillStyle=counting?'#fff6bc':'#b8ff90';
   const text=counting?String(digit):'GO!';
   ctx.strokeText(text,0,0);
@@ -1356,22 +1494,23 @@ function paintCountdown(now) {
 }
 
 function paintVersus(time) {
-  const intro=!lobby.hidden;
+  const intro=!lobby.hidden || !message.hidden && score.hidden;
   const t=reduced?0:time;
-  const elapsed=intro?time:(performance.now()-phaseAt)/1000;
+  const elapsed=intro?time:(performance.now()-introAt)/1000;
   const slide=reduced?0:Math.pow(Math.max(0,1-elapsed/.48),3);
   ctx.save();
-  ctx.fillStyle='#0a254764';
+  ctx.globalAlpha=intro?1:Math.min(1,Math.max(0,(.86-elapsed)*6));
+  ctx.fillStyle='#071c3e89';
   ctx.fillRect(0,0,1280,720);
   for(const i of [0,1]) {
     ctx.save();
     ctx.translate(i?1280:0,0);
     ctx.scale(i?-1:1,1);
-    const tint=i?'#ed3979':'#0284ec';
+    const tint=i?'#ba356b':'#126cbb';
     const gradient=ctx.createLinearGradient(0,100,510,530);
     gradient.addColorStop(0,i?'#71145f':'#0f3077');
     gradient.addColorStop(.65,tint);
-    gradient.addColorStop(1,i?'#ff586a':'#18e4fc');
+    gradient.addColorStop(1,i?'#ff747f':'#18b4d3');
     ctx.fillStyle=gradient;
     ctx.beginPath();
     ctx.moveTo(0,0);
@@ -1380,15 +1519,21 @@ function paintVersus(time) {
     ctx.lineTo(0,720);
     ctx.fill();
     ctx.clip();
-    ctx.fillStyle='#ffffff30';
-    for(let n=0;n<18;n++) {
-      const x=(t*210+n*123)%650-295;
-      const y=80+(n*67)%610;
-      ctx.fillRect(x,y,145+n%4*42,2+n%3*2);
+    const halo=ctx.createRadialGradient(174,348,35,174,348,276);
+    halo.addColorStop(0,i?'#ffbcab9c':'#8af0ffb0');
+    halo.addColorStop(1,'#ffffff00');
+    ctx.fillStyle=halo;
+    ctx.fillRect(0,35,450,620);
+    ctx.fillStyle='#ffffff38';
+    for(let n=0;n<10;n++) {
+      const x=(t*108+n*123)%510-50;
+      const y=110+(n*79)%550;
+      ellipse(x,y,12+n%3*5,1.6,'#ffffff38');
     }
-    const size=intro?362:294;
-    const x=(intro?177:230)-slide*400;
+    const size=intro?420:360;
+    const x=(intro?179:230)-slide*400;
     const y=366+Math.sin(t*3+i)*9;
+    ellipse(x,y+178,97,12,i?'#43163947':'#0b174c61');
     ctx.translate(x,y);
     ctx.rotate(-.06+Math.sin(t*2+i)*.025);
     ctx.shadowColor=i?'#720b4e':'#0a3079';
@@ -1397,6 +1542,17 @@ function paintVersus(time) {
     const frame=Math.floor(t*3)%8;
     ctx.drawImage(pilots,frame*384,i*768,384,384,-size/2,-size/2,size,size);
     ctx.restore();
+  }
+  if (!intro) {
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.font='italic 900 114px Trebuchet MS, sans-serif';
+    ctx.lineJoin='round';
+    ctx.strokeStyle='#142947';
+    ctx.lineWidth=14;
+    ctx.fillStyle='#ffdf83';
+    ctx.strokeText('VS',640,350);
+    ctx.fillText('VS',640,350);
   }
   ctx.restore();
 }
@@ -1420,9 +1576,10 @@ function frame(now) {
   }
   const time=now/1000;
   const clock=visualTime();
+  const intro=state?.single && state.phase==='countdown' && message.hidden && introAt && now-introAt<860;
   if (state?.arena && state.word) {
     const timer=score.querySelector('.round');
-    const label=state.single?'VS':state.overtime?'Sudden catch':(state.round+1)+' / 3 · '+Math.ceil(Math.max(0,45-clock))+'s';
+    const label=state.single?(state.players.every(p=>p.wins===pond.goal-1)?'Final point':'VS'):state.overtime?'Sudden catch':(state.round+1)+' / 3 · '+Math.ceil(Math.max(0,45-clock))+'s';
     if (timer && timer.textContent!==label) timer.textContent=label;
     if (castButton.classList.contains('boost')) {
       const remaining=1-(clock-state.players[seat].cast.bite)/.65;
@@ -1440,6 +1597,15 @@ function frame(now) {
     const pose=swimPose(fish,time,clock);
     const {x,y}=pose;
     const size=state.single?1.23:.91;
+    let alert=0;
+    if (state.single && state.phase==='play' && !reduced) {
+      for (const [index,player] of state.players.entries()) {
+        const shot=player.cast;
+        if (!shot?.down || shot.lockedUntil) continue;
+        const hook=pond.hook(index,shot.angle,shot.length);
+        alert=Math.max(alert,1-Math.hypot(hook.x-x,hook.y-y)/125);
+      }
+    }
     fishWake(fish,pose,time,size);
     ctx.save();
     ctx.translate(x,y);
@@ -1452,7 +1618,7 @@ function frame(now) {
       if (entry<.27 && state.phase==='play') ripple(0,0,entry,'#dffffa');
     }
     ctx.scale(pose.width,1);
-    fishSprite({...fish,direction:pose.direction},0,0,time,size);
+    fishSprite({...fish,direction:pose.direction,alert},0,0,time,size);
     ctx.restore();
     if (drag && state.chain && (state.single || !state.players[seat].letters?.[state.word.indexOf(fish.letter)])) {
       const dx=x-pond.tips[seat],dy=y-pond.tipY;
@@ -1471,9 +1637,11 @@ function frame(now) {
   for(const index of [0,1]) paintBoat(index,time,clock);
   paintCollision(clock);
   paintFoul();
+  paintPoint();
   effects.paint(time);
-  paintCountdown(now);
-  if (!lobby.hidden || state?.phase==='countdown' && !message.hidden) paintVersus(time);
+  paintCountdown(now,intro);
+  if (!lobby.hidden || intro || !message.hidden && score.hidden) paintVersus(time);
+  paintTension(clock);
   if (!reduced && state?.phase==='finished' && !state.forfeit) {
     const age=(now-phaseAt)/1000;
     const x=boats[state.winner];

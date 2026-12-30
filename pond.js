@@ -9,6 +9,14 @@ const reelSpeed = 1120;
 const maxAngle = .74;
 const goal = 3;
 const letters = 'fishwave';
+const tug = {open:.32, close:.78, end:1.02, slow:110, steady:740, fast:1550};
+
+function reelRate(cast,time) {
+  if (!cast.fish || cast.bite===undefined) return reelSpeed;
+  if (cast.boost) return tug.fast;
+  if (cast.slipUntil>time) return tug.slow;
+  return time-cast.bite<tug.end ? tug.slow : tug.steady;
+}
 
 function aim(dx,dy) {
   return Math.max(-maxAngle,Math.min(maxAngle,Math.atan2(dx,Math.max(1,dy))));
@@ -20,8 +28,10 @@ function hook(seat,angle,length) {
 
 function spawnFish(match) {
   const direction=(match.round+(match.offset||0))%2 ? -1 : 1;
-  match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:520,
-    speed:148+match.round*14,spawnAt:match.t}];
+  const depths=[511,554,486];
+  const depth=depths[match.round%depths.length];
+  match.fish=[{id:match.round,kind:0,letter:match.word,direction,x:640,y:depth,depth,
+    speed:132+Math.min(4,match.round)*19,spawnAt:match.t}];
   match.hazards=[
     {id:10,kind:1,y:359,speed:116,lo:198,hi:760},
     {id:11,kind:2,y:432,speed:96,lo:540,hi:1070},
@@ -50,6 +60,7 @@ function spawnFish(match) {
 }
 
 function startRound(match) {
+  if (match.phase==='finished') match.offset=((match.offset||0)+1)%letters.length;
   match.phase='countdown';
   match.t=0;
   match.round=0;
@@ -79,6 +90,17 @@ function pull(match,seat,seq) {
   const c=match.players[seat].cast;
   if (match.phase!=='play' || !c?.down || c.seq!==seq || c.length<=rest) return false;
   c.down=false;
+  return true;
+}
+
+function reel(match,seat,seq,now=match.t) {
+  const c=match.players[seat].cast;
+  if (match.phase!=='play' || !c?.fish || c.seq!==seq || c.bite===undefined || c.yank) return false;
+  const age=Math.max(match.t-.16,Math.min(match.t,now))-c.bite;
+  if (age<0 || age>=tug.end) return false;
+  c.yank={at:match.t,good:age>=tug.open && age<=tug.close};
+  c.boost=c.yank.good;
+  if (!c.boost) c.slipUntil=match.t+.58;
   return true;
 }
 
@@ -141,7 +163,7 @@ function swim(match,dt) {
     fish.direction*=-1;
     fish.turn=match.t;
   }
-  const target=519+Math.sin(age*2.35)*40+Math.sin(age*4.1)*10;
+  const target=(fish.depth??519)+Math.sin(age*2.35)*31+Math.sin(age*4.1)*9;
   fish.y+=(target-fish.y)*Math.min(1,dt*8);
   return old;
 }
@@ -242,7 +264,7 @@ function update(match,dt) {
   const paths=match.players.map(({cast:c},seat)=>{
     if (!c || match.t-c.at<castDelay || match.t<c.lockedUntil) return null;
     const prev=hook(seat,c.angle,c.length);
-    c.length=Math.max(rest,c.length+dt*(c.down?dropSpeed:-reelSpeed));
+    c.length=Math.max(rest,c.length+dt*(c.down?dropSpeed:-reelRate(c,match.t)));
     const next=hook(seat,c.angle,c.length);
     if (next.y>=647) c.down=false;
     const hit=fish?contact(prev,next,previousFish,fish,55,42):Infinity;
@@ -281,5 +303,5 @@ function update(match,dt) {
   }
 }
 
-const pond={tips,tipY,rest,dropSpeed,castDelay,reelSpeed,maxAngle,goal,aim,hook,startRound,cast,pull,update};
+const pond={tips,tipY,rest,dropSpeed,castDelay,reelSpeed,maxAngle,goal,tug,aim,hook,startRound,cast,pull,reel,reelRate,update};
 if (typeof module!=='undefined') module.exports=pond;

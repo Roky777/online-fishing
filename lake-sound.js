@@ -97,6 +97,15 @@ const lakeSound = (() => {
       rustle({from:450,to:3600,volume:.23,duration:.22});
       ping(475,920,.14,.16);
     }
+    if (cue==='tight') {
+      rustle({from:2100,to:4300,volume:.19*intensity,duration:.2,band:1.3});
+      ping(690,1000,.14*intensity,.17);
+    }
+    if (cue==='reelWindow') ping(810,920,.085,.095);
+    if (cue==='slip') {
+      rustle({from:1350,to:350,volume:.14*intensity,duration:.24});
+      ping(320,206,.12*intensity,.2);
+    }
     if (cue==='bite'||cue==='round') {
       const now=context.currentTime;
       music.gain.cancelScheduledValues(now);
