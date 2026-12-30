@@ -3,6 +3,11 @@
 const lakeSound = (() => {
   let context, bus, noise, music, track;
   let on=true;
+  let rate=1;
+  function tempo(value) {
+    rate=value;
+    if (track && track.playbackRate!==rate) track.playbackRate=rate;
+  }
   function wake() {
     const Audio=window.AudioContext||window.webkitAudioContext;
     if (!on || !Audio) return;
@@ -10,7 +15,7 @@ const lakeSound = (() => {
       context=new Audio();
       track=new window.Audio('arena.mp3');
       track.loop=true;
-      track.playbackRate=1.18;
+      track.playbackRate=rate;
       track.preservesPitch=true;
       music=context.createGain();
       music.gain.value=.23;
@@ -157,5 +162,5 @@ const lakeSound = (() => {
       ping(1040,1025,.12,.31,.16);
     }
   }
-  return {wake,enable,play};
+  return {wake,enable,play,tempo};
 })();

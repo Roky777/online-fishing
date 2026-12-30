@@ -199,6 +199,7 @@ soundButton.onclick=()=>{
 };
 
 function showLobby(text='') {
+  lakeSound.tempo(1);
   stormButton.hidden=true;
   lastCount=goAt=0;
   drag=null;
@@ -293,6 +294,9 @@ function connect(request) {
 }
 
 function acceptState(data) {
+      const points=data.players.map(player=>player.wins);
+      const matchPoint=points.some(wins=>wins===pond.goal-1);
+      lakeSound.tempo(data.phase==='finished'?1:matchPoint?1.25:data.phase==='play'?1.17:1.08);
       if (data.phase!==state?.phase || cpuMatch) {
         phaseAt=performance.now();
         if (data.phase==='countdown') {
@@ -358,8 +362,16 @@ function advanceCpuMatch(now) {
   while (game.carry>=1/60) {
     const rival=game.players[1];
     const playerCast=game.players[0].cast;
-    if (playerCast?.fish && game.t-playerCast.bite>.24 && !rival.spent && !rival.cast) {
+    if (playerCast?.fish && game.counterTarget!==playerCast.seq) {
+      game.counterTarget=playerCast.seq;
+      game.counterAt=game.t+.22+Math.random()*.42;
+    }
+    if (playerCast?.fish && game.t>=game.counterAt && !rival.spent && !rival.cast) {
       pond.strike(game,1,playerCast.seq);
+    }
+    if (game.storm?.seat===0 && !game.storm.result && rival.cast?.down &&
+        game.t-game.storm.at>.24 && rival.cast.length>pond.rest) {
+      pond.pull(game,1,rival.cast.seq);
     }
     if (rival.cast?.fish && game.t-rival.cast.bite>game.reaction) {
       pond.reel(game,1,rival.cast.seq);
@@ -376,18 +388,25 @@ function advanceCpuMatch(now) {
           const x=animal.x+seconds*animal.speed*animal.direction;
           return Math.abs(pond.tips[1]+Math.tan(angle)*(animal.y-pond.tipY)-x)<58;
         });
-        if (!blocked) {
+        if (blocked) {
+          game.aimTarget=undefined;
+          game.nextCast=game.t+.24;
+        } else if (game.aimTarget===undefined) {
+          game.aimTarget=angle;
+          game.nextCast=game.t+.18+Math.random()*.19;
+        } else {
           game.reaction=.36+Math.random()*.53;
-          pond.cast(game,1,game.t,angle);
+          pond.cast(game,1,game.t,angle*.72+game.aimTarget*.28);
+          game.aimTarget=undefined;
         }
-        else game.nextCast=game.t+.24;
       }
-      if (rival.cast || !target) game.nextCast=game.t+.65+Math.random()*.45;
+      if (rival.cast || !target) game.nextCast=game.t+.42+Math.random()*.39;
     }
     const phase=game.phase;
     pond.update(game,1/60);
     if (phase!==game.phase) {
-      game.nextCast=game.t+.45+Math.random()*.65;
+      game.aimTarget=undefined;
+      game.nextCast=game.t+.32+Math.random()*.5;
       acceptState(game);
     }
     game.carry-=1/60;
@@ -1233,7 +1252,7 @@ function paintBoat(index,t,clock) {
   const roll=tug*.07+strain*.023+(charging?direction*.08*Math.sin((clock-storm.at)*7):0);
   const rodTipX=x+direction*rodX*Math.cos(roll)-rodY*Math.sin(roll);
   const rodTipY=270+bob+direction*rodX*Math.sin(roll)+rodY*Math.cos(roll);
-  const idleAngle=state?.manualAim?(index===seat?aimAngle:p?.angle||0):legacySwing(clock,index);
+  const idleAngle=state?.manualAim?(index===seat?aimAngle:cpuMatch?.aimTarget??p?.angle??0):legacySwing(clock,index);
   const angle=cast?.angle ?? local?.angle ?? idleAngle;
   const length=lineLength(index,cast,local,clock,angle);
   const active=!!(state?.word && state.phase!=='finished');
